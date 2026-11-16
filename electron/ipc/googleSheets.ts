@@ -1,7 +1,18 @@
 import { getAccessToken } from './googleAuth'
 import { googleApiMessage, googleFetch } from './googleMessages'
 import { SettingsData } from './settingsExport'
-import { cellValue, linkRuns, sheetRangeA1, sheetsFormatRequests, validationRuns } from './sheetsLayout'
+import {
+  cellValue,
+  hyperlinkFormula,
+  infoTabRows,
+  INFO_TAB_TITLE,
+  linkRuns,
+  sheetRangeA1,
+  valueCellA1,
+  sheetsFormatRequests,
+  validationRuns,
+  type ExtractionInfo,
+} from './sheetsLayout'
 import { apiNotEnabledMessage } from './googleSheetsErrors'
 
 /**
@@ -72,14 +83,19 @@ export async function createSettingsSpreadsheet(
   data: SettingsData,
   title: string,
   linkedCells: LinkedCell[] = [],
-): Promise<{ id: string; webViewLink: string; sheetIds: number[] }> {
+  /** When given, an Extraction Info tab goes first: the course, its address and when it was extracted. */
+  info?: ExtractionInfo,
+): Promise<{ id: string; webViewLink: string; sheetIds: number[]; infoSheetId?: number }> {
   const accessToken = await getAccessToken()
 
   const created = (await sheetsFetch(SHEETS_BASE, accessToken, {
     method: 'POST',
     body: JSON.stringify({
       properties: { title },
-      sheets: data.tabs.map((tab) => ({ properties: { title: tab.title } })),
+      sheets: [
+        ...(info ? [{ properties: { title: infoTitle(data), gridProperties: { columnCount: 2 } } }] : []),
+        ...data.tabs.map((tab) => ({ properties: { title: tab.title } })),
+      ],
     }),
   })) as { spreadsheetId: string; spreadsheetUrl: string; sheets: SheetsApiSheet[] }
 
@@ -87,8 +103,13 @@ export async function createSettingsSpreadsheet(
   const formatRequests: unknown[] = []
   const valueRanges: Array<{ range: string; values: (string | boolean)[][] }> = []
 
+  // The data tabs come after the Extraction Info tab when there is one.
+  const dataSheets = info ? created.sheets.slice(1) : created.sheets
+  const infoSheetId = info ? created.sheets[0].properties.sheetId : undefined
+  if (info && infoSheetId !== undefined) await writeInfoTab(spreadsheetId, infoSheetId, info, accessToken)
+
   data.tabs.forEach((tab, i) => {
-    const sheetId = created.sheets[i].properties.sheetId
+    const sheetId = dataSheets[i].properties.sheetId
 
     formatRequests.push(...sheetsFormatRequests(sheetId, tab.template.rows, tab.values))
 
@@ -152,7 +173,24 @@ export async function createSettingsSpreadsheet(
     body: JSON.stringify({ valueInputOption: 'RAW', data: valueRanges }),
   })
 
-  const sheetIds = created.sheets.map((sh) => sh.properties.sheetId)
+  // Links to a heading inside a Google Doc, as HYPERLINK formulas. USER_ENTERED is needed for a
+  // formula to be one; it is used only for these cells, whose text hyperlinkFormula has made safe.
+  const formulas: Array<{ range: string; values: string[][] }> = []
+  for (const tab of data.tabs) {
+    tab.template.rows.forEach((row, ri) => {
+      if (!row.valueLink) return
+      const formula = hyperlinkFormula(row.valueLink, String(cellValue(row, tab.values)))
+      if (formula) formulas.push({ range: valueCellA1(tab.title, ri), values: [[formula]] })
+    })
+  }
+  if (formulas.length > 0) {
+    await sheetsFetch(`${SHEETS_BASE}/${spreadsheetId}/values:batchUpdate`, accessToken, {
+      method: 'POST',
+      body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: formulas }),
+    })
+  }
+
+  const sheetIds = dataSheets.map((sh) => sh.properties.sheetId)
 
   if (linkedCells.length > 0) {
     const requests = linkedCells.map((cell) => ({
@@ -171,5 +209,45 @@ export async function createSettingsSpreadsheet(
     }
   }
 
-  return { id: spreadsheetId, webViewLink: created.spreadsheetUrl, sheetIds }
+  return { id: spreadsheetId, webViewLink: created.spreadsheetUrl, sheetIds, infoSheetId }
+}
+
+/** "Extraction Info", unless a settings tab already has that name. */
+function infoTitle(data: SettingsData): string {
+  const taken = new Set(data.tabs.map((t) => t.title.toLowerCase()))
+  return taken.has(INFO_TAB_TITLE.toLowerCase()) ? `${INFO_TAB_TITLE} (app)` : INFO_TAB_TITLE
+}
+
+async function writeInfoTab(spreadsheetId: string, sheetId: number, info: ExtractionInfo, accessToken: string): Promise<void> {
+  const rows = infoTabRows(info)
+  await sheetsFetch(`${SHEETS_BASE}/${spreadsheetId}:batchUpdate`, accessToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      requests: [
+        { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, rows, fields: 'userEnteredValue,userEnteredFormat' } },
+        {
+          updateDimensionProperties: {
+            range: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 1 },
+            properties: { pixelSize: 220 },
+            fields: 'pixelSize',
+          },
+        },
+        {
+          updateDimensionProperties: {
+            range: { sheetId, dimension: 'COLUMNS', startIndex: 1, endIndex: 2 },
+            properties: { pixelSize: 520 },
+            fields: 'pixelSize',
+          },
+        },
+      ],
+    }),
+  })
+}
+
+/**
+ * Rewrite the Extraction Info tab — the comprehensive extraction calls this once the content
+ * document exists, so the tab can link to every file made in the run.
+ */
+export async function updateInfoTab(spreadsheetId: string, sheetId: number, info: ExtractionInfo): Promise<void> {
+  await writeInfoTab(spreadsheetId, sheetId, info, await getAccessToken())
 }

@@ -382,5 +382,16 @@ export function matchHeadings(
       }
     }
   }
+  // Anything still unmatched: any unused heading with the same title, wherever it is.
+  const used = new Set(out.values())
+  for (const item of order) {
+    if (out.has(item.id)) continue
+    const want = normalize(item.title)
+    const hit = headings.find((h) => !used.has(h.headingId) && normalize(h.text) === want)
+    if (hit) {
+      out.set(item.id, hit.headingId)
+      used.add(hit.headingId)
+    }
+  }
   return out
 }

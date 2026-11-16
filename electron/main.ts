@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, type IpcMainInvokeEvent } from 'electron'
 import { finishingTouchNote, type FinishingFailure } from './ipc/finishingTouches'
 import { listMyCourses, normalizeSite } from './ipc/courseList'
+import { extractionStampText } from './ipc/cleanFormat'
 import { isAllowedExternalUrl } from './ipc/externalUrls'
 import { join } from 'path'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
@@ -462,7 +463,11 @@ ipcMain.handle(
         if (data.tabs.length === 0) {
           return { ok: false, message: 'No settings tables were selected.' }
         }
-        const created = await createSettingsSpreadsheet(data, `${data.courseName} Settings Tables`)
+        const created = await createSettingsSpreadsheet(data, `${data.courseName} Settings Tables`, [], {
+          courseName: data.courseName,
+          courseUrl: `${ref.baseUrl}/courses/${ref.courseId}`,
+          when: extractionStampText().replace(/^Extracted /, ''),
+        })
         webViewLink = created.webViewLink
         accessCodeNote = data.containsAccessCode ? ACCESS_CODE_WARNING : ''
         progress?.(data.tabs.length + 1, data.tabs.length + 1)

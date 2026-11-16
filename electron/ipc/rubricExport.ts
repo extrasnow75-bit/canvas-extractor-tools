@@ -1,3 +1,4 @@
+import { extractionStampText } from './cleanFormat'
 import { IpcMainInvokeEvent } from 'electron'
 import { writeFileSync } from 'fs'
 import {
@@ -346,6 +347,12 @@ export async function buildRubricsHtml(
 
   const parts: string[] = []
   parts.push(`<h1 style="font-family:${FONT};">${escapeHtml(`${course.name} Rubrics`)}</h1>`)
+  // The course address and when this was extracted, as in the content extraction.
+  {
+    const url = escapeHtml(`${ref.baseUrl}/courses/${ref.courseId}`)
+    parts.push(`<p style="font-family:${FONT};"><a href="${url}">${url}</a></p>`)
+    parts.push(`<p style="font-family:${FONT};">${escapeHtml(extractionStampText())}</p>`)
+  }
 
   progress?.(0, list.length)
 

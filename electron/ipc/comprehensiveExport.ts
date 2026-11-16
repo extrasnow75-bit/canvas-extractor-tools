@@ -29,7 +29,9 @@ import { buildContentHtml, itemKey, makeProgressReporter, CanvasModule, CanvasMo
 import { buildQuizzesHtml } from './quizExport'
 import { buildRubricsHtml } from './rubricExport'
 import { buildSettingsData, SettingsData, SettingsTab, ACCESS_CODE_WARNING } from './settingsExport'
-import { createSettingsSpreadsheet, LinkedCell } from './googleSheets'
+import { createSettingsSpreadsheet, updateInfoTab, LinkedCell } from './googleSheets'
+import { extractionStampText } from './cleanFormat'
+import type { ExtractionInfo } from './sheetsLayout'
 import { uploadHtmlAsDoc, openInBrowser } from './googleDrive'
 import { applyDueHeaderBorders, applyToolChips, readHeading2Ids } from './googleDocs'
 import { verifySignIn } from './googleAuth'
@@ -312,10 +314,20 @@ export async function handleComprehensiveBuild(
       for (const row of merged.linkedRows) linkedCells.push({ tab: index, ...row })
       for (const key of reviewed.itemKeys) tabOfKey.set(key, index)
     }
+    const info: ExtractionInfo = {
+      courseName,
+      courseUrl: `${ref.baseUrl}/courses/${ref.courseId}`,
+      when: extractionStampText().replace(/^Extracted /, ''),
+      files: [
+        ...(quizzesLink ? [{ label: 'Quiz questions', name: `${courseName} Quiz Questions`, url: quizzesLink }] : []),
+        ...(rubricsLink ? [{ label: 'Rubrics', name: `${courseName} Rubrics`, url: rubricsLink }] : []),
+      ],
+    }
     const sheet = await createSettingsSpreadsheet(
       { courseName, tabs, containsAccessCode: stored.data.containsAccessCode },
       `${courseName} Settings Tables`,
       linkedCells,
+      info,
     )
     const tabUrl = (index: number) => `https://docs.google.com/spreadsheets/d/${sheet.id}/edit#gid=${sheet.sheetIds[index]}`
     progress?.(3, 4)
@@ -345,6 +357,17 @@ export async function handleComprehensiveBuild(
       await applyToolChips(content.id)
     } catch (err) {
       unfinished.push({ missing: 'the dropdown menus on the Canvas tool names and icons (they stay plain red text)', error: err })
+    }
+    // Now that the content document exists, the Sheet's Extraction Info tab can link to it too.
+    if (sheet.infoSheetId !== undefined) {
+      try {
+        await updateInfoTab(sheet.id, sheet.infoSheetId, {
+          ...info,
+          files: [{ label: 'Course content', name: `${courseName} — Comprehensive Course Content Extraction`, url: content.webViewLink }, ...(info.files ?? [])],
+        })
+      } catch (err) {
+        unfinished.push({ missing: 'the link to the content document on the Sheet’s Extraction Info tab', error: err })
+      }
     }
     progress?.(4, 4)
 

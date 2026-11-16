@@ -142,6 +142,8 @@ export interface CellStyle {
   /** Background, hex; absent for none. */
   fill?: string
   align: 'left' | 'center'
+  /** Underlined, for a value written as a HYPERLINK formula (which Sheets does not style itself). */
+  underline?: boolean
 }
 
 export interface RowLayout {
@@ -224,8 +226,10 @@ export function rowLayout(row: TemplateRow, values: Map<string, CellValue>): Row
     value.color = row.link ? PALETTE.link : PALETTE.placeholder
     if (row.link) layout.link = row.link
   } else if (row.valueLink) {
+    // Styled as a link here; the link itself is written as a HYPERLINK formula after the values
+    // (see hyperlinkFormula), because Sheets drops a cell-level link to a Docs heading.
     value.color = PALETTE.link
-    layout.link = row.valueLink
+    value.underline = true
   }
 
   return layout
@@ -277,7 +281,7 @@ function apiCell(style: CellStyle, link?: string): unknown {
         fontSize: FONT.size,
         bold: style.bold,
         foregroundColor: apiColor(style.color),
-        ...(link ? { link: { uri: link }, underline: true } : {}),
+        ...(link ? { link: { uri: link }, underline: true } : style.underline ? { underline: true } : {}),
       },
     },
   }
@@ -348,8 +352,81 @@ export function linkRuns(cell: { text: string; links: Array<{ start: number; end
   const runs: Array<{ startIndex: number; format: Record<string, unknown> }> = []
   for (const link of [...cell.links].sort((a, b) => a.start - b.start)) {
     if (link.end <= link.start) continue
-    runs.push({ startIndex: link.start, format: { link: { uri: link.uri }, underline: true, foregroundColor: { red: 0.0667, green: 0.3333, blue: 0.8 } } })
+    runs.push({ startIndex: link.start, format: { link: { uri: withoutHeading(link.uri) }, underline: true, foregroundColor: { red: 0.0667, green: 0.3333, blue: 0.8 } } })
     if (link.end < cell.text.length) runs.push({ startIndex: link.end, format: {} })
   }
   return runs
+}
+
+/**
+ * A Docs address without its "#heading=…" part. Google Sheets keeps a rich-text link to a Google
+ * Doc but drops one that points at a heading inside it, leaving blue text that goes nowhere. A cell
+ * with several links cannot use a HYPERLINK formula, so its links open the document at the top.
+ */
+export function withoutHeading(uri: string): string {
+  return uri.replace(/#heading=.*$/, '')
+}
+
+/** Only addresses this app builds itself: a Google Doc, optionally at a heading. */
+const SAFE_DOC_LINK = /^https:\/\/docs\.google\.com\/document\/d\/[A-Za-z0-9_-]+\/edit(\?[A-Za-z0-9_.=&-]*)?(#heading=[A-Za-z0-9_.-]+)?$/
+
+/**
+ * The formula for a value cell that links to a Google Doc heading: =HYPERLINK("address", "text").
+ *
+ * Google Sheets drops a cell-level link to a heading inside a Doc (it keeps the blue styling but
+ * not the address), while a HYPERLINK formula keeps the whole address. The text is Canvas content,
+ * so it goes inside a quoted string with its quotes doubled — the formula's own escape — and can
+ * never become formula code. The address must be one this app built; anything else gets no formula.
+ */
+export function hyperlinkFormula(uri: string, text: string): string | null {
+  if (!SAFE_DOC_LINK.test(uri)) return null
+  return `=HYPERLINK("${uri}", "${text.replace(/"/g, '""')}")`
+}
+
+/** A1 address of one value cell (column B) on a tab: template row `row` sits on sheet row row + 2. */
+export function valueCellA1(sheetName: string, row: number): string {
+  return `'${sheetName.replace(/'/g, "''")}'!B${row + 2}`
+}
+
+/** What the Extraction Info tab says: where the Sheet came from, when, and the files made with it. */
+export interface ExtractionInfo {
+  courseName: string
+  courseUrl: string
+  /** "November 16, 2026, 3:05 AM MST" — when the extraction ran. */
+  when: string
+  /** The other files made in the same run (the comprehensive extraction), each linked. */
+  files?: Array<{ label: string; name: string; url: string }>
+}
+
+export const INFO_TAB_TITLE = 'Extraction Info'
+
+/**
+ * The Extraction Info tab as Sheets API rows: a heading, then label/value pairs, with the course
+ * address and each file linked. Cell-level links are fine here: none of them point at a heading.
+ */
+export function infoTabRows(info: ExtractionInfo): unknown[] {
+  const text = (value: string, opts: { bold?: boolean; color?: string; link?: string; size?: number } = {}) => ({
+    userEnteredValue: { stringValue: value },
+    userEnteredFormat: {
+      verticalAlignment: 'MIDDLE',
+      wrapStrategy: 'WRAP',
+      textFormat: {
+        fontFamily: FONT.family,
+        fontSize: opts.size ?? FONT.size,
+        bold: opts.bold ?? false,
+        foregroundColor: apiColor(opts.color ?? PALETTE.black),
+        ...(opts.link ? { link: { uri: opts.link }, underline: true } : {}),
+      },
+    },
+  })
+  const pair = (label: string, value: string, link?: string) => ({
+    values: [text(label, { bold: true }), text(value, link ? { color: PALETTE.link, link } : {})],
+  })
+  return [
+    { values: [text(INFO_TAB_TITLE, { bold: true, color: PALETTE.heading, size: 13 }), text('')] },
+    pair('Course', info.courseName),
+    pair('Canvas course', info.courseUrl, info.courseUrl),
+    pair('Extracted', info.when),
+    ...(info.files ?? []).map((f) => pair(f.label, f.name, f.url)),
+  ]
 }
