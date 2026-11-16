@@ -265,7 +265,7 @@ export function resolveItems(
  */
 const MAX_TAB_TITLE = 31
 
-export function safeTabTitle(raw: string, used: Set<string>): string {
+export function safeTabTitle(raw: string, used: Set<string>, maxLength = MAX_TAB_TITLE): string {
   const cleaned = raw
     .replace(/[[\]:*?/\\]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -274,12 +274,12 @@ export function safeTabTitle(raw: string, used: Set<string>): string {
     .trim()
   // Trailing quotes are stripped again after the slice: cutting at 31 can expose one.
   const base =
-    cleaned.slice(0, MAX_TAB_TITLE).replace(/'+$/, '').trim() || 'Untitled'
+    cleaned.slice(0, maxLength).replace(/'+$/, '').trim() || 'Untitled'
 
   let title = base
   for (let n = 2; used.has(title.toLowerCase()); n++) {
     const suffix = ` (${n})`
-    title = `${base.slice(0, MAX_TAB_TITLE - suffix.length).trim()}${suffix}`
+    title = `${base.slice(0, maxLength - suffix.length).trim()}${suffix}`
   }
   used.add(title.toLowerCase())
   return title

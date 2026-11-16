@@ -48,7 +48,7 @@ describe('renameProblem', () => {
   })
 
   it('warns, without blocking, about a long name or refused characters', () => {
-    expect(renameProblem({ ...tabs[0], name: 'CQ - A name that is far too long for a tab' }, tabs)).toMatchObject({ blocking: false })
+    expect(renameProblem({ ...tabs[0], name: 'CQ - ' + 'A name that is far too long for a tab, even at sixty'.repeat(2) }, tabs)).toMatchObject({ blocking: false })
     expect(renameProblem({ ...tabs[0], name: 'CQ - Week 1/2' }, tabs)).toMatchObject({ blocking: false })
   })
 

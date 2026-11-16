@@ -35,7 +35,7 @@ import { applyDueHeaderBorders, applyToolChips, readHeading2Ids } from './google
 import { verifySignIn } from './googleAuth'
 import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './googleMessages'
 import { finishingTouchNote, type FinishingFailure } from './finishingTouches'
-import { headingName, itemKeyOf, matchHeadings, mergeGroup, proposePlan, type Plan } from './comprehensivePlan'
+import { headingName, itemKeyOf, matchHeadings, mergeGroup, proposePlan, TAB_NAME_LIMIT, type Plan } from './comprehensivePlan'
 import { safeTabTitle } from './settingsExport'
 
 const BAD_URL = 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345'
@@ -294,7 +294,7 @@ export async function handleComprehensiveBuild(
     for (const reviewed of args.tabs) {
       if (reviewed.itemKeys.length === 0) continue
       const members = reviewed.itemKeys.map((k) => byKey.get(k)!)
-      const title = safeTabTitle(reviewed.name.trim() || members[0].title, used)
+      const title = safeTabTitle(reviewed.name.trim() || members[0].title, used, TAB_NAME_LIMIT)
       // A single item under its proposed name keeps its full title in the heading: the tab name
       // may have been shortened to fit, the heading need not be.
       const unchanged = proposedNames.get(reviewed.itemKeys.join('|')) === reviewed.name

@@ -217,3 +217,18 @@ describe('mergeGroup rubric row', () => {
     expect(tab.template.rows[row].kind).toBe(ASSIGNMENT_TEMPLATE.rows[row].kind)
   })
 })
+
+describe('tab name length', () => {
+  it('keeps a lone item’s full title up to 60 characters, not the Settings tables tool’s 31', () => {
+    const long = 'Discussion Class Introductions and Expectations'
+    const t = asgn(5, long, {})
+    t.title = `A - ${long}`.slice(0, 31)
+    const plan = proposePlan([t], true)
+    expect(plan.tabs[0].name).toBe(`A - ${long}`)
+  })
+
+  it('cuts a name longer than 60 characters', () => {
+    const plan = proposePlan([asgn(6, 'x'.repeat(80), {})], true)
+    expect(plan.tabs[0].name.length).toBe(60)
+  })
+})

@@ -37,6 +37,12 @@ export const KIND_PREFIX: Readonly<Record<string, string>> = {
   'New Quiz': 'NQ',
 }
 
+/**
+ * Tab-name length for the comprehensive extraction. It makes Google Sheets only, so it is not held
+ * to Excel's 31 characters the way the Settings tables tool is.
+ */
+export const TAB_NAME_LIMIT = 60
+
 /** How many settings may differ before an item stops counting as a near match. */
 export const NEAR_MATCH_LIMIT = 2
 
@@ -167,6 +173,14 @@ function withPrefix(kind: string, name: string): string {
 }
 
 /**
+ * A lone item's tab name, rebuilt from the item's title: the tab's own title was already cut to
+ * Excel's 31 characters by the Settings tables code.
+ */
+function fullName(tab: SettingsTab, item: PlanItem): string {
+  return tab.source?.kind === 'course' || !tab.source ? tab.title : withPrefix(item.kind, item.label)
+}
+
+/**
  * Propose the tabs. With `combine` off every item keeps its own tab, named as the Settings tables
  * tool names it. With it on, items of one kind whose settings all match share a tab, and an item
  * left on its own that is within NEAR_MATCH_LIMIT settings of a shared tab is reported as a near
@@ -179,7 +193,7 @@ export function proposePlan(tabs: SettingsTab[], combine: boolean): Plan {
   if (!combine) {
     return {
       items,
-      tabs: tabs.map((t, i) => ({ id: `t${i}`, kind: t.template.kind, name: safeTabTitle(t.title, used), itemKeys: [items[i].key] })),
+      tabs: tabs.map((t, i) => ({ id: `t${i}`, kind: t.template.kind, name: safeTabTitle(fullName(t, items[i]), used, TAB_NAME_LIMIT), itemKeys: [items[i].key] })),
       near: [],
     }
   }
@@ -204,8 +218,8 @@ export function proposePlan(tabs: SettingsTab[], combine: boolean): Plan {
   const planTabs: PlanTab[] = groups.map((g, gi) => {
     const kind = tabs[g[0]].template.kind
     const name =
-      g.length === 1 ? tabs[g[0]].title : withPrefix(kind, proposeName(g.map((i) => items[i].label)))
-    return { id: `t${gi}`, kind, name: safeTabTitle(name, used), itemKeys: g.map((i) => items[i].key) }
+      g.length === 1 ? fullName(tabs[g[0]], items[g[0]]) : withPrefix(kind, proposeName(g.map((i) => items[i].label)))
+    return { id: `t${gi}`, kind, name: safeTabTitle(name, used, TAB_NAME_LIMIT), itemKeys: g.map((i) => items[i].key) }
   })
 
   const near: NearMatch[] = []

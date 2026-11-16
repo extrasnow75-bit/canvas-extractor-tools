@@ -11,8 +11,11 @@ export interface ReviewTab {
   itemKeys: string[]
 }
 
-/** Google Sheets allows longer, but the Settings tables tool keeps to Excel's 31 so both outputs match. */
-export const TAB_TITLE_LIMIT = 31
+/**
+ * The comprehensive extraction makes Google Sheets only, so it allows 60 characters rather than the
+ * Settings tables tool's 31 (Excel's limit). Keep in step with TAB_NAME_LIMIT in electron/ipc/comprehensivePlan.ts.
+ */
+export const TAB_TITLE_LIMIT = 60
 
 const PREFIX: Record<string, string> = { Assignment: 'A', Discussion: 'D', 'Classic Quiz': 'CQ', 'New Quiz': 'NQ' }
 
