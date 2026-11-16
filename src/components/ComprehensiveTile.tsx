@@ -1,0 +1,779 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Circle, Download, ExternalLink, Loader2, Square } from 'lucide-react'
+import { ErrorText } from './ErrorText'
+import { ModuleSelectRow } from './ModuleSelectRow'
+import { LOOSE_GROUP } from './pickerGroups'
+import { withGroup } from './pickerSelection'
+import { renameProblem, moveItem, TAB_TITLE_LIMIT, type ReviewTab } from './comprehensiveReview'
+import type { NearMatch, PickerItem, PlanItem } from '../types'
+
+type Phase = 'idle' | 'planning' | 'review' | 'building' | 'success' | 'error' | 'cancelled'
+
+interface Props {
+  courseUrl: string
+  token: string
+  googleReady: boolean
+  onStatusChange?(tool: string, status: string): void
+}
+
+const TOOL_ID = 'comprehensive'
+
+/** Three overlapping files in the content, quiz and settings tiles' colours. */
+export const ComprehensiveIcon = () => (
+  <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <rect x="1.5" y="2.5" width="10" height="13" rx="1.6" fill="#EA4335" stroke="#202124" strokeWidth="1.1" />
+    <line x1="3.6" y1="6" x2="9.4" y2="6" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" />
+    <line x1="3.6" y1="8.5" x2="8" y2="8.5" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" />
+    <rect x="7" y="5.5" width="10" height="13" rx="1.6" fill="#FBBC05" stroke="#202124" strokeWidth="1.1" />
+    <line x1="9.1" y1="9" x2="14.9" y2="9" stroke="#202124" strokeWidth="1.1" strokeLinecap="round" />
+    <line x1="9.1" y1="11.5" x2="13" y2="11.5" stroke="#202124" strokeWidth="1.1" strokeLinecap="round" />
+    <rect x="12.5" y="8.5" width="10" height="13" rx="1.6" fill="#34A853" stroke="#202124" strokeWidth="1.1" />
+    <line x1="12.5" y1="12.6" x2="22.5" y2="12.6" stroke="#ffffff" strokeWidth="1" />
+    <line x1="12.5" y1="16.6" x2="22.5" y2="16.6" stroke="#ffffff" strokeWidth="1" />
+    <line x1="16.6" y1="8.5" x2="16.6" y2="21.5" stroke="#ffffff" strokeWidth="1" />
+  </svg>
+)
+
+const STEPS = [
+  { title: 'Quiz questions doc', detail: 'Each quiz heading is recorded so the Sheet can link to it.' },
+  { title: 'Settings Sheet', detail: 'Quiz tabs link to their questions.' },
+  { title: 'Content doc', detail: 'Each “Link to settings tab” points at its tab.' },
+]
+
+const KIND_LABEL: Record<string, string> = {
+  'Course Settings': 'Course',
+  Assignment: 'Assignment',
+  Discussion: 'Discussion',
+  'Classic Quiz': 'Classic quiz',
+  'New Quiz': 'New Quiz',
+}
+
+function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChange }: Props) {
+  const [phase, setPhase] = useState<Phase>('idle')
+  const [combine, setCombine] = useState(true)
+  const [review, setReview] = useState(true)
+  const [message, setMessage] = useState('')
+  const [links, setLinks] = useState<{ content: string; settings: string; quizzes?: string } | null>(null)
+
+  const [jobId, setJobId] = useState<string | null>(null)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [startedAt, setStartedAt] = useState<number | null>(null)
+  const [elapsed, setElapsed] = useState(0)
+
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [items, setItems] = useState<PickerItem[] | null>(null)
+  const [itemsError, setItemsError] = useState<string | null>(null)
+  const [loadingItems, setLoadingItems] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+
+  const [planId, setPlanId] = useState<string | null>(null)
+  const [planItems, setPlanItems] = useState<PlanItem[]>([])
+  const [near, setNear] = useState<NearMatch[]>([])
+  const [tabs, setTabs] = useState<ReviewTab[]>([])
+  const [openTabs, setOpenTabs] = useState<Set<string>>(new Set())
+  const seq = useRef(0)
+
+  const reviewRef = useRef<HTMLDivElement>(null)
+  const resultRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const s = phase === 'planning' || phase === 'building' ? 'running' : phase === 'review' ? 'idle' : phase
+    onStatusChange?.(TOOL_ID, s)
+  }, [phase, onStatusChange])
+
+  useEffect(() => {
+    if (startedAt === null) return
+    const t = setInterval(() => setElapsed((Date.now() - startedAt) / 1000), 1000)
+    return () => clearInterval(t)
+  }, [startedAt])
+
+  useEffect(() => {
+    if (!jobId) return
+    return window.api.canvas.onExportProgress((data) => {
+      if (data.jobId === jobId) setProgress({ done: data.done, total: data.total })
+    })
+  }, [jobId])
+
+  useEffect(() => {
+    if (phase === 'review') reviewRef.current?.focus()
+    if (phase === 'success' || phase === 'error' || phase === 'cancelled') resultRef.current?.focus()
+  }, [phase])
+
+  const itemsByKey = useMemo(() => new Map(planItems.map((i) => [i.key, i])), [planItems])
+  const hasSelection = items !== null
+  const isSubset = hasSelection && selected.size < items.length
+  const nothingSelected = hasSelection && selected.size === 0
+
+  const grouped = useMemo(() => {
+    const map = new Map<string, PickerItem[]>()
+    for (const it of items ?? []) {
+      const g = it.group ?? ''
+      if (!map.has(g)) map.set(g, [])
+      map.get(g)!.push(it)
+    }
+    return Array.from(map.entries())
+  }, [items])
+
+  async function openPicker() {
+    setPickerOpen((o) => !o)
+    if (items || loadingItems) return
+    setLoadingItems(true)
+    setItemsError(null)
+    try {
+      const res = await window.api.canvas.listItems({ tool: 'content', courseUrl, token })
+      if (res.ok && res.items) {
+        setItems(res.items)
+        setSelected(new Set(res.items.filter((i) => i.group !== LOOSE_GROUP).map((i) => i.id)))
+      } else setItemsError(res.message ?? 'Could not load the items.')
+    } catch (err) {
+      setItemsError(err instanceof Error ? err.message : 'Could not load the items.')
+    } finally {
+      setLoadingItems(false)
+    }
+  }
+
+  function beginRun(): string {
+    const id = crypto.randomUUID()
+    setJobId(id)
+    setProgress(null)
+    setStartedAt(Date.now())
+    setElapsed(0)
+    return id
+  }
+
+  function endRun() {
+    setJobId(null)
+    setStartedAt(null)
+  }
+
+  async function start() {
+    if (nothingSelected || !googleReady) return
+    setMessage('')
+    setLinks(null)
+    setPhase('planning')
+    const id = beginRun()
+    try {
+      const res = await window.api.canvas.comprehensivePlan({
+        courseUrl,
+        token,
+        selectedIds: isSubset ? Array.from(selected) : undefined,
+        combine,
+        jobId: id,
+      })
+      if (!res.ok) {
+        setPhase(res.cancelled ? 'cancelled' : 'error')
+        setMessage(res.message)
+        endRun()
+        return
+      }
+      setPlanId(res.planId)
+      setPlanItems(res.items)
+      setNear(res.near)
+      const planTabs = res.tabs.map((t) => ({ ...t }))
+      setTabs(planTabs)
+      // Shared tabs start open, since they are the ones worth checking.
+      setOpenTabs(new Set(planTabs.filter((t) => t.itemKeys.length > 1).map((t) => t.id)))
+      endRun()
+      if (combine && review) setPhase('review')
+      else await build(res.planId, planTabs)
+    } catch (err) {
+      setPhase('error')
+      setMessage(err instanceof Error ? err.message : 'The extraction failed.')
+      endRun()
+    }
+  }
+
+  async function build(id = planId, reviewed = tabs) {
+    if (!id) return
+    setPhase('building')
+    const job = beginRun()
+    try {
+      const res = await window.api.canvas.comprehensiveBuild({
+        planId: id,
+        courseUrl,
+        token,
+        tabs: reviewed.filter((t) => t.itemKeys.length > 0).map((t) => ({ name: t.name, itemKeys: t.itemKeys })),
+        jobId: job,
+      })
+      if (res.ok) {
+        setPhase('success')
+        setMessage(res.message)
+        setLinks(res.links)
+      } else {
+        setPhase(res.cancelled ? 'cancelled' : 'error')
+        setMessage(res.message)
+      }
+    } catch (err) {
+      setPhase('error')
+      setMessage(err instanceof Error ? err.message : 'The extraction failed.')
+    } finally {
+      endRun()
+    }
+  }
+
+  async function stop() {
+    if (jobId) await window.api.canvas.cancelExport(jobId)
+  }
+
+  function move(itemKey: string, target: string) {
+    if (!target) return
+    seq.current += 1
+    const next = moveItem(tabs, itemKey, target, itemsByKey, `new${seq.current}`)
+    setTabs(next.tabs)
+    setOpenTabs((prev) => new Set(prev).add(next.openId))
+  }
+
+  const problems = tabs.map((t) => renameProblem(t, tabs))
+  const blocked = problems.some((p) => p?.blocking)
+  const busy = phase === 'planning' || phase === 'building'
+  const shownNear = near.filter((n) => tabs.some((t) => t.id === n.tabId) || tabs.some((t) => t.itemKeys.includes(n.itemKey)))
+
+  const announcement =
+    phase === 'planning'
+      ? 'Reading the course settings…'
+      : phase === 'building'
+        ? 'Making the three files…'
+        : phase === 'review'
+          ? `Review the settings tabs: ${tabs.length} proposed.`
+          : phase === 'success'
+            ? 'Comprehensive extraction done.'
+            : phase === 'error'
+              ? 'Comprehensive extraction failed.'
+              : phase === 'cancelled'
+                ? 'Comprehensive extraction stopped.'
+                : ''
+
+  return (
+    <section
+      aria-labelledby="comprehensive-tile-heading"
+      className="bg-white border-2 border-[#0033a0] rounded-2xl p-4 shadow-sm transition"
+    >
+      <div role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
+
+      <div className="flex items-center gap-3">
+        <div className="w-[42px] h-[42px] rounded-xl flex items-center justify-center flex-shrink-0 bg-[#202124]">
+          <ComprehensiveIcon />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 id="comprehensive-tile-heading" className="font-black text-[14.5px] text-gray-900">
+              Comprehensive extraction
+            </h3>
+            <span className="text-[10px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#0033a0] text-white">PROTOTYPE</span>
+          </div>
+          <p className="text-xs text-gray-600 mt-0.5">
+            Content, settings tables, and classic quizzes → three Google files, linked to each other
+          </p>
+        </div>
+        <span className="text-[10px] font-black tracking-wide px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 flex-shrink-0">
+          3 GOOGLE FILES
+        </span>
+      </div>
+
+      {busy ? (
+        <>
+          <div className="flex gap-2 mt-3.5">
+            <div className="flex-1 rounded-xl bg-[#4f68a4] text-white font-black text-[13px] py-2.5 flex items-center justify-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              {phase === 'planning' ? 'Reading the course settings…' : 'Making the files…'}
+            </div>
+            <button
+              onClick={() => void stop()}
+              className="flex-shrink-0 px-4 rounded-xl border-2 border-red-500 text-red-600 hover:bg-red-50 font-black text-[13px] transition flex items-center gap-1.5"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+              Stop
+            </button>
+          </div>
+          {progress && progress.total > 0 && (
+            <div
+              role="progressbar"
+              aria-label="Comprehensive extraction progress"
+              aria-valuemin={0}
+              aria-valuemax={progress.total}
+              aria-valuenow={progress.done}
+              className="mt-2 h-1.5 bg-gray-100 rounded-full overflow-hidden"
+            >
+              <div
+                className="h-full bg-[#0033a0] transition-all duration-300"
+                style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
+              />
+            </div>
+          )}
+          <div className="mt-1.5 flex items-center justify-between text-[11px] text-gray-600 tabular-nums">
+            <span>
+              {phase === 'building'
+                ? `Step ${Math.min((progress?.done ?? 0) + 1, 3)} of 3`
+                : progress && progress.total > 0
+                  ? `${progress.done} of ${progress.total} settings read`
+                  : 'Preparing…'}
+            </span>
+            <span>{formatDuration(elapsed)} elapsed</span>
+          </div>
+          {phase === 'building' && (
+            <ol className="mt-3.5 space-y-2.5">
+              {STEPS.map((step, i) => {
+                const done = (progress?.done ?? 0) > i
+                const current = (progress?.done ?? 0) === i
+                return (
+                  <li key={step.title} className="flex items-start gap-2.5">
+                    {done ? (
+                      <CheckCircle2 className="w-[18px] h-[18px] text-green-600 flex-shrink-0 mt-px" aria-hidden="true" />
+                    ) : current ? (
+                      <Loader2 className="w-[18px] h-[18px] text-[#0033a0] animate-spin flex-shrink-0 mt-px" aria-hidden="true" />
+                    ) : (
+                      <Circle className="w-[18px] h-[18px] text-gray-400 flex-shrink-0 mt-px" aria-hidden="true" />
+                    )}
+                    <div>
+                      <p className={`text-[13px] font-black ${done || current ? 'text-gray-900' : 'text-gray-600'}`}>
+                        {step.title}
+                        <span className="sr-only">{done ? ', done' : current ? ', in progress' : ', waiting'}</span>
+                      </p>
+                      <p className="text-xs text-gray-600">{step.detail}</p>
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+        </>
+      ) : phase === 'review' ? (
+        <div ref={reviewRef} tabIndex={-1} className="mt-3.5 focus:outline-none" aria-labelledby="comprehensive-review-heading">
+          <h4 id="comprehensive-review-heading" className="text-[15px] font-black text-gray-900">
+            Review settings tabs
+          </h4>
+          <p className="text-[12.5px] text-gray-600 mt-0.5">
+            Nothing has been made yet. Rename tabs or move items, then press Build.
+          </p>
+
+          <div className="mt-3 flex items-center gap-3 rounded-xl border border-gray-200 px-4 py-2.5">
+            <span className="text-[24px] font-black text-[#0033a0] tabular-nums">{tabs.length}</span>
+            <span className="text-[13px] text-gray-700">
+              settings tabs for {planItems.length} items. Without combining there would be {planItems.length}.
+            </span>
+          </div>
+
+          <div className="mt-3 flex items-baseline gap-2">
+            <h5 className="text-[13.5px] font-black text-gray-900">1. Proposed tabs</h5>
+            <span className="ml-auto text-xs text-gray-600">
+              <button
+                onClick={() => setOpenTabs(new Set(tabs.map((t) => t.id)))}
+                className="font-bold text-blue-700 underline rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+              >
+                Expand all
+              </button>
+              {' · '}
+              <button
+                onClick={() => setOpenTabs(new Set())}
+                className="font-bold text-blue-700 underline rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+              >
+                Collapse all
+              </button>
+            </span>
+          </div>
+          <p className="text-xs text-gray-600 mt-0.5">
+            Items can only move between tabs of the same kind. Tab names can be up to {TAB_TITLE_LIMIT} characters.
+          </p>
+
+          <div className="mt-2 space-y-2">
+            {tabs.map((t, ti) => {
+              const isOpen = openTabs.has(t.id)
+              const problem = problems[ti]
+              const isCourse = t.kind === 'Course Settings'
+              return (
+                <div key={t.id} className="rounded-xl border border-gray-200">
+                  <button
+                    onClick={() =>
+                      setOpenTabs((prev) => {
+                        const next = new Set(prev)
+                        if (next.has(t.id)) next.delete(t.id)
+                        else next.add(t.id)
+                        return next
+                      })
+                    }
+                    aria-expanded={isOpen}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+                  >
+                    {isOpen ? (
+                      <ChevronDown className="w-4 h-4 text-gray-700 flex-shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-gray-700 flex-shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="text-[10.5px] font-black uppercase tracking-wide text-gray-700 bg-gray-100 rounded-md px-1.5 py-0.5 flex-shrink-0">
+                      {KIND_LABEL[t.kind] ?? t.kind}
+                    </span>
+                    <span className="flex-1 min-w-0 truncate text-[13.5px] font-black text-gray-900">{t.name || 'Untitled'}</span>
+                    {problem && <AlertCircle className="w-4 h-4 text-amber-700 flex-shrink-0" aria-label="Name needs attention" />}
+                    <span className="text-[11px] font-black text-[#0a2a6b] bg-[#dbe7fb] rounded-full px-2 py-0.5 flex-shrink-0">
+                      {t.itemKeys.length} {t.itemKeys.length === 1 ? 'item' : 'items'}
+                    </span>
+                  </button>
+
+                  {isOpen && (
+                    <div className="border-t border-gray-100 px-3 pb-3 pt-2.5 pl-9 space-y-2">
+                      {!isCourse && (
+                        <div>
+                          <label className="flex items-center gap-2 text-xs font-bold text-gray-700">
+                            Tab name
+                            <input
+                              type="text"
+                              value={t.name}
+                              onChange={(e) => {
+                                const v = e.target.value
+                                setTabs((prev) => prev.map((x) => (x.id === t.id ? { ...x, name: v } : x)))
+                              }}
+                              aria-invalid={!!problem?.blocking}
+                              aria-describedby={problem ? `${t.id}-problem` : undefined}
+                              className="flex-1 min-w-0 border-2 border-gray-500 rounded-lg px-2.5 py-1.5 text-[13px] font-normal focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-blue-200"
+                            />
+                          </label>
+                          {problem && (
+                            <p id={`${t.id}-problem`} className={`text-xs mt-1 ${problem.blocking ? 'text-red-700' : 'text-amber-800'}`}>
+                              {problem.text}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      <ul className="space-y-0.5">
+                        {t.itemKeys.map((key) => {
+                          const item = itemsByKey.get(key)
+                          const targets = tabs.filter((x) => x.kind === t.kind && x.id !== t.id)
+                          return (
+                            <li key={key} className="flex items-center gap-2.5 py-1 text-[13px]">
+                              <span className="flex-1 min-w-0">{item?.label ?? key}</span>
+                              {!isCourse && (
+                                <label className="flex-shrink-0">
+                                  <span className="sr-only">Move {item?.label ?? key} to</span>
+                                  <select
+                                    value=""
+                                    onChange={(e) => move(key, e.target.value)}
+                                    className="text-xs border border-gray-500 rounded-md px-1.5 py-1 bg-white text-gray-800 max-w-[230px]"
+                                  >
+                                    <option value="">Move to…</option>
+                                    {targets.map((x) => (
+                                      <option key={x.id} value={x.id}>
+                                        {x.name || 'Untitled'} ({x.itemKeys.length})
+                                      </option>
+                                    ))}
+                                    {t.itemKeys.length > 1 && <option value="own">Its own tab</option>}
+                                    <option value="new">New tab…</option>
+                                  </select>
+                                </label>
+                              )}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {shownNear.length > 0 && (
+            <div className="mt-4">
+              <h5 className="text-[13.5px] font-black text-gray-900">2. Near matches</h5>
+              <p className="text-xs text-gray-600 mt-0.5">
+                These items differ from a shared tab by one or two settings, so they were kept separate. If you add one, the
+                rows that differ list each item’s value.
+              </p>
+              <div className="mt-2 space-y-2">
+                {shownNear.map((n) => {
+                  const item = itemsByKey.get(n.itemKey)
+                  const target = tabs.find((t) => t.id === n.tabId)
+                  const joined = !!target?.itemKeys.includes(n.itemKey)
+                  return (
+                    <div key={n.itemKey} className="rounded-xl border border-gray-200 p-3 space-y-2">
+                      <p className="text-[13px]">
+                        <span className="font-black">{item?.label ?? n.itemKey}</span>{' '}
+                        <span className="text-gray-600">is like</span>{' '}
+                        <span className="font-bold">{target?.name ?? 'a shared tab'}</span>{' '}
+                        <span className="text-gray-600">except:</span>
+                      </p>
+                      <ul className="rounded-lg bg-gray-50 px-3 py-2 text-xs space-y-0.5">
+                        {n.diffs.map((d) => (
+                          <li key={d.label}>
+                            <span className="font-bold">{d.label}</span>: this item {d.here}; the tab {d.there}
+                          </li>
+                        ))}
+                      </ul>
+                      {target && (
+                        <label className="flex items-center gap-2 text-xs font-bold text-gray-700">
+                          Put in
+                          <select
+                            value={joined ? 'join' : 'own'}
+                            onChange={(e) => {
+                              if (e.target.value === 'join' && !joined) move(n.itemKey, target.id)
+                              if (e.target.value === 'own' && joined) move(n.itemKey, 'own')
+                            }}
+                            className="text-[12.5px] font-normal border border-gray-500 rounded-md px-1.5 py-1 bg-white text-gray-800"
+                          >
+                            <option value="own">Its own tab (recommended)</option>
+                            <option value="join">Add to {target.name || 'the shared tab'}</option>
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 flex gap-2">
+            <button
+              onClick={() => {
+                if (!blocked) void build()
+              }}
+              aria-disabled={blocked}
+              aria-describedby={blocked ? 'comprehensive-blocked' : undefined}
+              className={`flex-1 rounded-xl font-black text-[13px] py-2.5 transition ${
+                blocked ? 'bg-gray-200 text-gray-700 cursor-not-allowed' : 'bg-[#0033a0] hover:bg-[#002d8f] text-white'
+              }`}
+            >
+              Build 3 linked Google files ({tabs.length} settings tabs)
+            </button>
+            <button
+              onClick={() => {
+                setPhase('idle')
+                setPlanId(null)
+              }}
+              className="flex-shrink-0 px-4 rounded-xl border border-gray-600 text-gray-800 font-bold text-[13px] hover:bg-gray-50 transition"
+            >
+              Cancel
+            </button>
+          </div>
+          {blocked && (
+            <p id="comprehensive-blocked" className="text-xs text-red-700 mt-2">
+              Fix the tab names marked above before building.
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="flex gap-[2px] mt-3.5">
+            <button
+              onClick={() => void start()}
+              aria-disabled={nothingSelected || !googleReady}
+              aria-describedby={!googleReady ? 'comprehensive-google' : nothingSelected ? 'comprehensive-nothing' : undefined}
+              className={`flex-1 rounded-l-xl font-black text-[13px] py-2.5 flex items-center justify-center gap-2 transition ${
+                nothingSelected || !googleReady
+                  ? 'bg-gray-200 text-gray-700 cursor-not-allowed'
+                  : 'bg-[#0033a0] hover:bg-[#002d8f] text-white'
+              }`}
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              {nothingSelected
+                ? 'Nothing selected'
+                : combine && review
+                  ? `Review settings tabs for ${isSubset ? 'selected' : 'all'} items`
+                  : `Extract ${isSubset ? 'selected' : 'all'} to 3 linked Google files`}
+            </button>
+            <button
+              onClick={() => void openPicker()}
+              aria-label="Choose specific items"
+              aria-expanded={pickerOpen}
+              aria-controls="comprehensive-item-picker"
+              className="rounded-r-xl bg-[#0033a0] hover:bg-[#002d8f] text-white px-3 border-l border-white/25 transition"
+            >
+              <ChevronDown className={`w-4 h-4 transition-transform ${pickerOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
+          </div>
+          {nothingSelected && (
+            <p id="comprehensive-nothing" className="text-xs text-gray-700 mt-2 text-center">
+              Select at least one item below to extract.
+            </p>
+          )}
+
+          <div className="mt-3 rounded-xl border border-gray-200 p-3 space-y-2.5">
+            <p className="text-[10px] font-black uppercase tracking-wide text-gray-600">Settings tabs</p>
+            <label className="flex items-start gap-2 text-[12.5px] text-gray-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={combine}
+                onChange={(e) => setCombine(e.target.checked)}
+                className="w-3.5 h-3.5 mt-0.5 accent-[#0033a0]"
+              />
+              <span>
+                <span className="font-bold">Combine items with identical settings into one tab</span>
+                <br />
+                <span className="text-gray-600">Seven quizzes with the same settings share one tab, and all seven link to it.</span>
+              </span>
+            </label>
+            <label className={`flex items-start gap-2 text-[12.5px] cursor-pointer ${combine ? 'text-gray-800' : 'text-gray-500'}`}>
+              <input
+                type="checkbox"
+                checked={review}
+                disabled={!combine}
+                onChange={(e) => setReview(e.target.checked)}
+                className="w-3.5 h-3.5 mt-0.5 accent-[#0033a0]"
+              />
+              <span>
+                <span className="font-bold">Let me review the tabs before the files are made</span>
+                <br />
+                <span className={combine ? 'text-gray-600' : 'text-gray-500'}>
+                  Rename tabs, move items between them, and decide near matches.
+                </span>
+              </span>
+            </label>
+          </div>
+
+          <p id="comprehensive-google" className="text-xs text-gray-600 mt-2">
+            {googleReady
+              ? 'Google only: the links between the files need Google addresses, so this tool has no local-copy option.'
+              : 'Sign in to Google under Initial setup to use this tool. It makes Google files only, because the links between them need Google addresses.'}
+          </p>
+
+          <div id="comprehensive-item-picker" hidden={!pickerOpen} className="mt-2.5 border border-gray-200 rounded-xl p-3 bg-white">
+            <div className={`text-xs text-gray-600 items-center gap-2 ${loadingItems ? 'flex' : 'sr-only'}`} role="status">
+              {loadingItems && (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> Loading…
+                </>
+              )}
+            </div>
+            {itemsError && (
+              <div className="text-xs text-red-700">
+                <ErrorText message={itemsError} />
+              </div>
+            )}
+            {items && (
+              <>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span id="comprehensive-picker-label" className="text-[10px] font-black uppercase tracking-wide text-gray-600">
+                    Choose items
+                  </span>
+                  <span role="status" className="text-[11px] text-gray-600 tabular-nums ml-auto mr-2">
+                    {selected.size} of {items.length} selected
+                  </span>
+                  <button
+                    onClick={() => setSelected(selected.size === items.length ? new Set() : new Set(items.map((i) => i.id)))}
+                    className="text-xs font-bold text-blue-700 underline hover:text-blue-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+                  >
+                    {selected.size === items.length ? 'Deselect all' : 'Select all'}
+                  </button>
+                </div>
+                <p className="text-[11.5px] text-gray-600 mb-1.5">
+                  Settings tabs and quiz questions are made for the assignments, discussions and quizzes you choose. Course
+                  Settings is always included.
+                </p>
+                <div role="group" aria-labelledby="comprehensive-picker-label" className="max-h-64 overflow-y-auto">
+                  {grouped.map(([group, rows]) => (
+                    <div key={group || 'none'}>
+                      {group && (
+                        <div className="sticky top-0 z-10 mt-2 mb-0.5 rounded-md bg-[#dbe7fb] px-2.5 py-1.5 text-[12px] font-black uppercase tracking-wider text-[#0a2a6b]">
+                          {group}
+                        </div>
+                      )}
+                      {group && rows.length > 1 && (
+                        <ModuleSelectRow
+                          moduleName={group}
+                          noun={group === LOOSE_GROUP ? 'group' : 'module'}
+                          ids={rows.map((r) => r.id)}
+                          selected={selected}
+                          onChange={(on) => setSelected((prev) => withGroup(prev, rows.map((r) => r.id), on))}
+                        />
+                      )}
+                      {rows.map((row) => (
+                        <label key={row.id} className="flex items-center gap-2 py-1 px-1 rounded-lg hover:bg-gray-50 text-[13px] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={selected.has(row.id)}
+                            onChange={(e) =>
+                              setSelected((prev) => {
+                                const next = new Set(prev)
+                                if (e.target.checked) next.add(row.id)
+                                else next.delete(row.id)
+                                return next
+                              })
+                            }
+                            className="w-3.5 h-3.5 accent-[#0033a0]"
+                          />
+                          <span className="truncate">{row.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                <button
+                  onClick={() => setPickerOpen(false)}
+                  className="w-full mt-2.5 py-2 rounded-lg font-black text-xs border-2 border-[#0033a0] text-[#0033a0] hover:bg-blue-50 transition"
+                >
+                  Done choosing
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+
+      <div ref={resultRef} tabIndex={-1} className="rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0] focus-visible:ring-offset-2">
+        {phase === 'success' && (
+          <div className="mt-2.5 flex items-start gap-2.5 p-3 bg-green-50 border border-green-200 rounded-xl text-[12.5px] text-green-800">
+            <CheckCircle2 className="w-4 h-4 mt-0.5 flex-shrink-0 text-green-600" aria-hidden="true" />
+            <div className="flex-1 min-w-0">
+              <p className="font-black">Comprehensive extraction done</p>
+              <p className="text-gray-700 mt-0.5 break-words">
+                <ErrorText message={message} />
+              </p>
+              {links && (
+                <ul className="mt-2.5 space-y-1.5">
+                  {[
+                    { name: 'Course content (Google Doc)', url: links.content, color: '#EA4335' },
+                    { name: 'Settings tables (Google Sheet)', url: links.settings, color: '#34A853' },
+                    ...(links.quizzes ? [{ name: 'Quiz questions (Google Doc)', url: links.quizzes, color: '#FBBC05' }] : []),
+                  ].map((f) => (
+                    <li key={f.name} className="flex items-center gap-2.5 bg-white border border-gray-200 rounded-lg px-2.5 py-2">
+                      <span className="w-3 h-[15px] rounded-sm flex-shrink-0" style={{ background: f.color }} aria-hidden="true" />
+                      <span className="flex-1 min-w-0 font-bold text-gray-900">{f.name}</span>
+                      <button
+                        onClick={() => window.open(f.url, '_blank')}
+                        className="inline-flex items-center gap-1.5 text-xs font-black text-blue-700 border border-blue-200 rounded-lg px-2.5 py-1.5 hover:bg-blue-50 transition"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Open<span className="sr-only"> {f.name}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <button
+                onClick={() => setPhase('idle')}
+                className="mt-2.5 text-xs font-bold text-gray-700 underline underline-offset-2 hover:text-gray-900"
+              >
+                Run again
+              </button>
+            </div>
+          </div>
+        )}
+        {phase === 'cancelled' && (
+          <div className="mt-2.5 flex items-start gap-2.5 p-3 bg-gray-50 border border-gray-200 rounded-xl text-[12.5px] text-gray-800">
+            <Square className="w-4 h-4 mt-0.5 flex-shrink-0 text-gray-600" aria-hidden="true" />
+            <div>
+              <p className="font-black">Comprehensive extraction stopped</p>
+              <p className="text-gray-700 mt-0.5">{message}</p>
+            </div>
+          </div>
+        )}
+        {phase === 'error' && (
+          <div className="mt-2.5 flex items-start gap-2.5 p-3 bg-red-50 border border-red-200 rounded-xl text-[12.5px] text-red-800">
+            <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-red-600" aria-hidden="true" />
+            <div className="flex-1 min-w-0">
+              <p className="font-black">Comprehensive extraction failed</p>
+              <p className="text-gray-700 mt-0.5 break-words">
+                <ErrorText message={message} />
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}

@@ -424,6 +424,26 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             </div>
           </Section>
 
+          <Section id="comprehensive" title="Comprehensive extraction (prototype)">
+            <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-2">
+              <p className="text-sm text-gray-600">
+                Makes three Google files in one run, linked to each other: the quiz questions document, the settings
+                tables Sheet, and the course content document. In the content document, each “Link to settings tab” opens
+                that item’s tab. On each quiz tab, the Quiz Questions row links to that quiz’s heading in the questions
+                document.
+              </p>
+              <p className="text-sm text-gray-600">
+                With <span className="font-bold">Combine items with identical settings</span> on, items whose settings all
+                match share one tab. A row that differs between the items on a tab, such as Points, lists each item’s value.
+                With the review option on, you can rename tabs, move items between them, and decide on near matches before
+                anything is made.
+              </p>
+              <p className="text-sm text-gray-600">
+                This is a prototype for trying out with QA and Build. It needs Google sign-in and has no local-copy option.
+              </p>
+            </div>
+          </Section>
+
           <Section id="folder-and-course-file" title="Markdown file course extraction and full course export">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-3">
               <div>

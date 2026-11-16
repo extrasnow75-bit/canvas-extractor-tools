@@ -222,3 +222,30 @@ export async function applyToolChips(documentId: string): Promise<number> {
   }
   return chips
 }
+
+/**
+ * The document's Heading 2 paragraphs, in order, with the id Google gave each one.
+ *
+ * The comprehensive extraction uploads the quiz questions document first, then reads these back
+ * so the settings Sheet can link each quiz straight to its heading. Google assigns heading ids on
+ * import; they cannot be chosen in the HTML, so they have to be read.
+ */
+export async function readHeading2Ids(documentId: string): Promise<Array<{ text: string; headingId: string }>> {
+  const accessToken = await getAccessToken()
+  const res = await googleFetch(`https://docs.googleapis.com/v1/documents/${documentId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '')
+    throw new Error(googleApiMessage('Docs', 'reading the quiz headings in the Google Doc', res.status, detail))
+  }
+  const doc = (await res.json()) as { body?: { content?: DocsHeadingElement[] } }
+  const out: Array<{ text: string; headingId: string }> = []
+  for (const el of doc.body?.content ?? []) {
+    const style = el.paragraph?.paragraphStyle
+    if (style?.namedStyleType !== 'HEADING_2' || !style.headingId) continue
+    const text = (el.paragraph?.elements ?? []).map((e) => e.textRun?.content ?? '').join('').trim()
+    out.push({ text, headingId: style.headingId })
+  }
+  return out
+}

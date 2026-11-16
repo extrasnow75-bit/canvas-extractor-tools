@@ -1,0 +1,163 @@
+import { describe, it, expect } from 'vitest'
+import { differences, fingerprint, mergeGroup, plural, proposeName, proposePlan, headingName } from './comprehensivePlan'
+import type { SettingsTab } from './settingsExport'
+import { ASSIGNMENT_TEMPLATE, CLASSIC_QUIZ_TEMPLATE, COURSE_SETTINGS_TEMPLATE } from './settingsTemplates'
+import type { CellValue } from './settingsMapping'
+
+function quiz(id: number, label: string, values: Record<string, CellValue>): SettingsTab {
+  return {
+    template: CLASSIC_QUIZ_TEMPLATE,
+    title: `CQ - ${label}`,
+    heading: `${label} Settings Table`,
+    values: new Map(Object.entries(values)),
+    source: { key: `quiz-${id}`, label, kind: 'quiz', quizId: id },
+  }
+}
+
+function asgn(id: number, label: string, values: Record<string, CellValue>): SettingsTab {
+  return {
+    template: ASSIGNMENT_TEMPLATE,
+    title: `A - ${label}`,
+    heading: `${label} Settings Table`,
+    values: new Map(Object.entries(values)),
+    source: { key: `asgn-${id}`, label, kind: 'asgn', assignmentId: id },
+  }
+}
+
+const course: SettingsTab = {
+  template: COURSE_SETTINGS_TEMPLATE,
+  title: 'Course Settings',
+  heading: 'Course Settings Table',
+  values: new Map(),
+  source: { key: 'course-settings', label: 'Course Settings', kind: 'course' },
+}
+
+describe('proposeName', () => {
+  it('keeps the words the titles share, plural', () => {
+    expect(proposeName(['Module 1 Quiz', 'Module 2 Quiz', 'Module 3 Quiz'])).toBe('Module Quizzes')
+    expect(proposeName(['Lab Report 1', 'Lab Report 2'])).toBe('Lab Reports')
+    expect(proposeName(['Week 1 Discussion', 'Week 2 Discussion'])).toBe('Week Discussions')
+  })
+
+  it('falls back to the first title and a count when nothing is shared', () => {
+    expect(proposeName(['Essay', 'Final Project', 'Poster'])).toBe('Essay and 2 more')
+  })
+
+  it('drops numbers and trailing punctuation from the shared words', () => {
+    expect(proposeName(['Project #1: Checkpoint', 'Project #2: Checkpoint'])).toBe('Project Checkpoints')
+  })
+
+  it('returns a lone title unchanged', () => {
+    expect(proposeName(['Final Exam'])).toBe('Final Exam')
+  })
+})
+
+describe('plural', () => {
+  it('handles the endings course titles use', () => {
+    expect(plural('Quiz')).toBe('Quizzes')
+    expect(plural('Activity')).toBe('Activities')
+    expect(plural('Box')).toBe('Boxes')
+    expect(plural('Reports')).toBe('Reports')
+    expect(plural('Exam')).toBe('Exams')
+  })
+})
+
+describe('fingerprint and differences', () => {
+  it('ignores points and the per-item rows', () => {
+    const a = quiz(1, 'Module 1 Quiz', { Score: '10', 'Shuffle Answers': true })
+    const b = quiz(2, 'Module 2 Quiz', { Score: '15', 'Shuffle Answers': true })
+    expect(fingerprint(a)).toBe(fingerprint(b))
+  })
+
+  it('lists the settings that differ, as a person reads them', () => {
+    const a = quiz(1, 'A', { 'Time Limit': true, time_limit_minutes: '30 minutes' })
+    const b = quiz(2, 'B', { 'Time Limit': true, time_limit_minutes: '45 minutes' })
+    expect(differences(a, b)).toEqual([{ label: 'Time Limit (details)', here: '30 minutes', there: '45 minutes' }])
+  })
+
+  it('never compares different kinds', () => {
+    expect(differences(quiz(1, 'A', {}), asgn(2, 'B', {}))).toEqual([])
+  })
+})
+
+describe('proposePlan', () => {
+  const quizzes = [1, 2, 3].map((n) => quiz(n, `Module ${n} Quiz`, { 'Shuffle Answers': true, 'Time Limit': true, time_limit_minutes: '30 minutes' }))
+  const nearQuiz = quiz(8, 'Module 8 Quiz', { 'Shuffle Answers': true, 'Time Limit': true, time_limit_minutes: '45 minutes' })
+  const odd = quiz(9, 'Final Exam', { 'Shuffle Answers': false, 'Time Limit': false, 'Allow Multiple Attempts': true, 'Require a student access code': true })
+
+  it('groups identical items and keeps the course tab on its own', () => {
+    const plan = proposePlan([course, ...quizzes, odd], true)
+    expect(plan.tabs.map((t) => [t.name, t.itemKeys])).toEqual([
+      ['Course Settings', ['course-settings']],
+      ['CQ - Module Quizzes', ['quiz-1', 'quiz-2', 'quiz-3']],
+      ['CQ - Final Exam', ['quiz-9']],
+    ])
+  })
+
+  it('reports an item one setting away as a near match, kept separate', () => {
+    const plan = proposePlan([...quizzes, nearQuiz, odd], true)
+    expect(plan.tabs).toHaveLength(3)
+    expect(plan.near).toEqual([
+      { itemKey: 'quiz-8', tabId: plan.tabs[0].id, diffs: [{ label: 'Time Limit (details)', here: '45 minutes', there: '30 minutes' }] },
+    ])
+  })
+
+  it('gives every item its own tab when combining is off', () => {
+    const plan = proposePlan([course, ...quizzes], false)
+    expect(plan.tabs.map((t) => t.name)).toEqual(['Course Settings', 'CQ - Module 1 Quiz', 'CQ - Module 2 Quiz', 'CQ - Module 3 Quiz'])
+    expect(plan.near).toEqual([])
+  })
+
+  it('never groups items of different kinds', () => {
+    const plan = proposePlan([quiz(1, 'X', {}), asgn(1, 'X', {})], true)
+    expect(plan.tabs).toHaveLength(2)
+  })
+
+  it('keeps proposed names unique', () => {
+    const plan = proposePlan([quiz(1, 'Quiz', {}), quiz(2, 'Quiz', { 'Shuffle Answers': true })], true)
+    expect(new Set(plan.tabs.map((t) => t.name.toLowerCase())).size).toBe(2)
+  })
+})
+
+describe('mergeGroup', () => {
+  it('shows one value where items agree and lists values where they differ', () => {
+    const members = [
+      asgn(1, 'Project 1', { 'Assignment Group': 'Individual Projects', Points: '10', 'Text Entry': true }),
+      asgn(2, 'Project 2', { 'Assignment Group': 'Individual Projects', Points: '10', 'Text Entry': true }),
+      asgn(3, 'Project 4', { 'Assignment Group': 'Team Project', Points: '50', 'Text Entry': false }),
+    ]
+    const { tab } = mergeGroup(members, 'A - Project Checkpoints', 'Project Checkpoints')
+    expect(tab.values.get('Assignment Group')).toBe('Project 1, Project 2: Individual Projects\nProject 4: Team Project')
+    expect(tab.values.get('Points')).toBe('Project 1, Project 2: 10\nProject 4: 50')
+    expect(tab.values.get('Text Entry')).toBe('Project 1, Project 2: Yes\nProject 4: No')
+    // A differing checkbox row becomes text; an agreeing one keeps its kind.
+    expect(tab.template.rows.find((r) => r.key === 'Text Entry')?.kind).toBe('text')
+    expect(tab.template.rows.find((r) => r.key === 'Website URL')?.kind).toBe('checkbox')
+    expect(tab.heading).toBe('Project Checkpoints Settings Table')
+    expect(tab.title).toBe('A - Project Checkpoints')
+  })
+
+  it('leaves an unmapped row as a placeholder rather than asserting a value', () => {
+    const { tab } = mergeGroup([asgn(1, 'A', {}), asgn(2, 'B', {})], 'A - X', 'X')
+    expect(tab.values.has('Rubric')).toBe(false)
+  })
+
+  it('lists every quiz in Quiz Questions, each linked to its heading', () => {
+    const members = [quiz(1, 'Module 1 Quiz', {}), quiz(2, 'Module 2 Quiz', {})]
+    const { tab, linkedRows } = mergeGroup(members, 'CQ - Module Quizzes', 'Module Quizzes', (m) =>
+      m.source?.quizId === 1 ? 'https://docs.google.com/document/d/q/edit#heading=h.one' : undefined,
+    )
+    expect(tab.values.get('quiz_questions')).toBe('Module 1 Quiz\nModule 2 Quiz')
+    const row = CLASSIC_QUIZ_TEMPLATE.rows.findIndex((r) => r.key === 'quiz_questions')
+    expect(linkedRows).toEqual([
+      { row, text: 'Module 1 Quiz\nModule 2 Quiz', links: [{ start: 0, end: 13, uri: 'https://docs.google.com/document/d/q/edit#heading=h.one' }] },
+    ])
+  })
+})
+
+describe('headingName', () => {
+  it('drops the kind prefix', () => {
+    expect(headingName('CQ - Module Quizzes')).toBe('Module Quizzes')
+    expect(headingName('Course Settings')).toBe('Course Settings')
+  })
+})

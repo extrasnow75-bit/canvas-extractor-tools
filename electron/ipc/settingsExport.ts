@@ -57,6 +57,21 @@ export interface SettingsTab {
   /** A1 heading text, with `{name}` already substituted. */
   heading: string
   values: Map<string, CellValue>
+  /**
+   * Which Canvas item the tab describes. Used by the comprehensive extraction to group tabs and
+   * to link each content-document item to its tab; the other extractions ignore it.
+   */
+  source?: SettingsSource
+}
+
+export interface SettingsSource {
+  /** The picker key: 'course-settings', 'asgn-12', 'disc-5', 'quiz-9', 'newquiz-9' or 'nqa-12'. */
+  key: string
+  label: string
+  kind: 'course' | 'asgn' | 'disc' | 'quiz' | 'newquiz'
+  assignmentId?: number
+  discussionId?: number
+  quizId?: number
 }
 
 export interface SettingsData {
@@ -294,7 +309,7 @@ export async function listSettingsItems(ref: CourseRef): Promise<PickerItem[]> {
   ]
 }
 
-function heading(template: SettingsTemplate, name: string): string {
+export function heading(template: SettingsTemplate, name: string): string {
   const title = template.heading.replace('{name}', name)
   return template.headingNote ? `${title}\n${template.headingNote}` : title
 }
@@ -333,6 +348,7 @@ export async function buildSettingsData(
         title: safeTabTitle('Course Settings', usedTitles),
         heading: heading(COURSE_SETTINGS_TEMPLATE, course.name),
         values: mapCourseSettings(course, settings),
+        source: { key: COURSE_SETTINGS_ID, label: 'Course Settings', kind: 'course' },
       })
     } catch (err) {
       if (isCancellation(err)) throw err
@@ -368,6 +384,7 @@ export async function buildSettingsData(
           title: safeTabTitle(`A - ${item.label}`, usedTitles),
           heading: heading(ASSIGNMENT_TEMPLATE, item.label),
           values: mapAssignment(item.assignment, groups),
+          source: { key: item.key, label: item.label, kind: 'asgn', assignmentId: item.assignment.id },
         })
         break
 
@@ -377,6 +394,7 @@ export async function buildSettingsData(
           title: safeTabTitle(`D - ${item.label}`, usedTitles),
           heading: heading(DISCUSSION_TEMPLATE, item.label),
           values: mapDiscussion(item.discussion, groups),
+          source: { key: item.key, label: item.label, kind: 'disc', discussionId: item.discussion.id },
         })
         break
 
@@ -389,6 +407,13 @@ export async function buildSettingsData(
           title: safeTabTitle(`NQ - ${item.label}`, usedTitles),
           heading: heading(NEW_QUIZ_TEMPLATE, item.label),
           values: item.assignment ? mapNewQuiz(item.assignment, groups) : new Map(),
+          source: {
+            key: item.key,
+            label: item.label,
+            kind: 'newquiz',
+            assignmentId: item.assignment?.id,
+            quizId: item.key.startsWith('newquiz-') ? Number(item.key.slice('newquiz-'.length)) : undefined,
+          },
         })
         break
 
@@ -400,6 +425,7 @@ export async function buildSettingsData(
           title: safeTabTitle(`CQ - ${item.label}`, usedTitles),
           heading: heading(CLASSIC_QUIZ_TEMPLATE, item.label),
           values,
+          source: { key: item.key, label: item.label, kind: 'quiz', quizId: item.quiz.id, assignmentId: item.quiz.assignment_id ?? undefined },
         })
         break
       }

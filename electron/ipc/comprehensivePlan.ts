@@ -1,0 +1,308 @@
+/**
+ * Planning for the comprehensive extraction's settings tabs: which items can share a tab, what
+ * the proposed tabs are called, which items nearly match a tab, and how a group of items becomes
+ * one tab.
+ *
+ * Pure: no Canvas or Google calls, so it can be tested on its own. comprehensiveExport.ts does the
+ * fetching and writing.
+ *
+ * A shared tab follows the layout QA already uses by hand (the CS 321 "Project Checkpoints" tab):
+ * a row that is the same for every item shows one value, and a row that differs lists each value
+ * with the items that have it ("Lab Report 1, Lab Report 2: Individual / Lab Report 3: Team").
+ */
+import type { SettingsTab } from './settingsExport'
+import { heading, safeTabTitle } from './settingsExport'
+import { cellValue } from './sheetsLayout'
+import type { TemplateRow } from './settingsTemplates'
+
+/**
+ * Rows that describe the item rather than how it is set up. They never stop items sharing a tab,
+ * and on a shared tab they list each item's own value.
+ */
+export const PER_ITEM_KEYS: ReadonlySet<string> = new Set([
+  'Points',
+  'Score',
+  'Points Possible',
+  'link_to_rubric',
+  'quiz_questions',
+  'finalized',
+  'reply_finalized',
+])
+
+/** The short tab-name prefixes the Settings tables tool already uses. */
+export const KIND_PREFIX: Readonly<Record<string, string>> = {
+  Assignment: 'A',
+  Discussion: 'D',
+  'Classic Quiz': 'CQ',
+  'New Quiz': 'NQ',
+}
+
+/** How many settings may differ before an item stops counting as a near match. */
+export const NEAR_MATCH_LIMIT = 2
+
+export interface PlanItem {
+  key: string
+  label: string
+  /** The template kind: 'Assignment', 'Discussion', 'Classic Quiz', 'New Quiz' or 'Course Settings'. */
+  kind: string
+}
+
+export interface PlanTab {
+  id: string
+  kind: string
+  name: string
+  itemKeys: string[]
+}
+
+export interface Difference {
+  label: string
+  here: string
+  there: string
+}
+
+export interface NearMatch {
+  itemKey: string
+  /** The shared tab this item is close to. */
+  tabId: string
+  diffs: Difference[]
+}
+
+export interface Plan {
+  items: PlanItem[]
+  tabs: PlanTab[]
+  near: NearMatch[]
+}
+
+/** The key the plan uses for a tab's item: its picker key, or a stand-in for a tab with no source. */
+export function itemKeyOf(tab: SettingsTab, index: number): string {
+  return tab.source?.key ?? `tab-${index}`
+}
+
+function labelOf(tab: SettingsTab): string {
+  return tab.source?.label ?? tab.title
+}
+
+/** A cell value as a person would read it. */
+export function display(v: boolean | string): string {
+  if (v === true) return 'Yes'
+  if (v === false) return 'No'
+  return v
+}
+
+/** The rows that decide whether two items can share a tab. */
+function comparedRows(tab: SettingsTab): TemplateRow[] {
+  return tab.template.rows.filter((r) => r.kind !== 'note' && !r.fixed && !PER_ITEM_KEYS.has(r.key))
+}
+
+/** Two tabs share a fingerprint exactly when every compared row reads the same. */
+export function fingerprint(tab: SettingsTab): string {
+  return `${tab.template.kind}|${JSON.stringify(comparedRows(tab).map((r) => cellValue(r, tab.values)))}`
+}
+
+/** The compared rows on which two tabs of the same kind differ. */
+export function differences(a: SettingsTab, b: SettingsTab): Difference[] {
+  if (a.template.kind !== b.template.kind) return []
+  const out: Difference[] = []
+  const compared = new Set(comparedRows(a))
+  // A value cell with no label of its own (the minutes under "Time Limit") is named after the
+  // labelled row above it, so the person reads "Time Limit (details)", not an internal key.
+  let lastLabel = ''
+  for (const row of a.template.rows) {
+    const label = row.label.trim()
+    if (label) lastLabel = label
+    if (!compared.has(row)) continue
+    const here = cellValue(row, a.values)
+    const there = cellValue(row, b.values)
+    if (here !== there) {
+      out.push({ label: label || (lastLabel ? `${lastLabel} (details)` : row.key), here: display(here), there: display(there) })
+    }
+  }
+  return out
+}
+
+const HAS_LETTER = /\p{L}/u
+
+/** A plural that reads naturally for the names course items usually have. */
+export function plural(word: string): string {
+  if (/quiz$/i.test(word)) return `${word}zes`
+  if (/(ss|x|ch|sh)$/i.test(word)) return `${word}es`
+  if (/s$/i.test(word)) return word
+  if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}ies`
+  return `${word}s`
+}
+
+/**
+ * A name for a group of items, from the words their titles share. "Module 1 Quiz" … "Module 7
+ * Quiz" gives "Module Quizzes"; "Lab Report 1" … "Lab Report 4" gives "Lab Reports". When the
+ * titles share no words, the first title and a count: "Project #1: Checkpoint 1 and 4 more".
+ * It is only a starting point — the person renames it before anything is made.
+ */
+export function proposeName(labels: string[]): string {
+  if (labels.length === 0) return 'Untitled'
+  if (labels.length === 1) return labels[0]
+  const words = labels.map((l) => l.trim().split(/\s+/).filter(Boolean))
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const shortest = Math.min(...words.map((w) => w.length))
+
+  let pre = 0
+  while (pre < shortest && words.every((w) => same(w[pre], words[0][pre]))) pre++
+  let suf = 0
+  while (
+    suf < shortest - pre &&
+    words.every((w) => same(w[w.length - 1 - suf], words[0][words[0].length - 1 - suf]))
+  )
+    suf++
+
+  const common = [...words[0].slice(0, pre), ...words[0].slice(words[0].length - suf)]
+    .map((w) => w.replace(/[:\-–—#,]+$/, ''))
+    .filter((w) => HAS_LETTER.test(w))
+  if (common.length === 0) return `${labels[0]} and ${labels.length - 1} more`
+  common[common.length - 1] = plural(common[common.length - 1])
+  return common.join(' ')
+}
+
+function withPrefix(kind: string, name: string): string {
+  const prefix = KIND_PREFIX[kind]
+  return prefix ? `${prefix} - ${name}` : name
+}
+
+/**
+ * Propose the tabs. With `combine` off every item keeps its own tab, named as the Settings tables
+ * tool names it. With it on, items of one kind whose settings all match share a tab, and an item
+ * left on its own that is within NEAR_MATCH_LIMIT settings of a shared tab is reported as a near
+ * match — kept separate, for the person to decide.
+ */
+export function proposePlan(tabs: SettingsTab[], combine: boolean): Plan {
+  const items: PlanItem[] = tabs.map((t, i) => ({ key: itemKeyOf(t, i), label: labelOf(t), kind: t.template.kind }))
+  const used = new Set<string>()
+
+  if (!combine) {
+    return {
+      items,
+      tabs: tabs.map((t, i) => ({ id: `t${i}`, kind: t.template.kind, name: safeTabTitle(t.title, used), itemKeys: [items[i].key] })),
+      near: [],
+    }
+  }
+
+  const groups: number[][] = []
+  const byPrint = new Map<string, number[]>()
+  tabs.forEach((t, i) => {
+    if (t.source?.kind === 'course' || t.template.kind === 'Course Settings') {
+      groups.push([i])
+      return
+    }
+    const fp = fingerprint(t)
+    const group = byPrint.get(fp)
+    if (group) group.push(i)
+    else {
+      const g = [i]
+      byPrint.set(fp, g)
+      groups.push(g)
+    }
+  })
+
+  const planTabs: PlanTab[] = groups.map((g, gi) => {
+    const kind = tabs[g[0]].template.kind
+    const name =
+      g.length === 1 ? tabs[g[0]].title : withPrefix(kind, proposeName(g.map((i) => items[i].label)))
+    return { id: `t${gi}`, kind, name: safeTabTitle(name, used), itemKeys: g.map((i) => items[i].key) }
+  })
+
+  const near: NearMatch[] = []
+  groups.forEach((g) => {
+    if (g.length !== 1) return
+    const lone = tabs[g[0]]
+    if (lone.source?.kind === 'course') return
+    let best: { tabId: string; diffs: Difference[] } | null = null
+    groups.forEach((other, oi) => {
+      if (other.length < 2) return
+      const diffs = differences(lone, tabs[other[0]])
+      if (diffs.length === 0 || diffs.length > NEAR_MATCH_LIMIT) return
+      if (!best || diffs.length < best.diffs.length) best = { tabId: planTabs[oi].id, diffs }
+    })
+    if (best) near.push({ itemKey: items[g[0]].key, tabId: (best as { tabId: string }).tabId, diffs: (best as { diffs: Difference[] }).diffs })
+  })
+
+  return { items, tabs: planTabs, near }
+}
+
+export interface MergedTab {
+  tab: SettingsTab
+  /** Value cells holding one link per item, to be written as rich text. Row is a template-row index. */
+  linkedRows: Array<{ row: number; text: string; links: Array<{ start: number; end: number; uri: string }> }>
+}
+
+/** Strip the kind prefix a tab name carries, for the A1 heading. */
+export function headingName(tabName: string): string {
+  return tabName.replace(/^(A|D|CQ|NQ) - /, '')
+}
+
+/**
+ * One tab from a group of items of the same kind.
+ *
+ * - A row every item agrees on shows that one value, and keeps its checkbox or dropdown.
+ * - A row they disagree on lists each value with the items that have it, one line per value. It
+ *   becomes plain text, since a checkbox or dropdown cell cannot hold two answers.
+ * - The Quiz Questions row lists every quiz, one per line, each linked to its heading in the quiz
+ *   questions document when `quizLink` has an address for it.
+ */
+export function mergeGroup(
+  members: SettingsTab[],
+  title: string,
+  headingText: string,
+  quizLink: (tab: SettingsTab) => string | undefined = () => undefined,
+): MergedTab {
+  const template = members[0].template
+  const values = new Map<string, boolean | string>()
+  const linkedRows: MergedTab['linkedRows'] = []
+
+  const rows = template.rows.map((row, ri): TemplateRow => {
+    if (row.kind === 'note') return row
+
+    if (row.key === 'quiz_questions') {
+      let text = ''
+      const links: Array<{ start: number; end: number; uri: string }> = []
+      members.forEach((m, i) => {
+        const label = labelOf(m)
+        if (i > 0) text += '\n'
+        const uri = quizLink(m)
+        if (uri) links.push({ start: text.length, end: text.length + label.length, uri })
+        text += label
+      })
+      values.set(row.key, text)
+      if (links.length > 0) linkedRows.push({ row: ri, text, links })
+      return { ...row, kind: 'text', options: undefined, link: undefined }
+    }
+
+    const vals = members.map((m) => cellValue(row, m.values))
+    if (vals.every((v) => v === vals[0])) {
+      // Only an answer Canvas actually gave is written; an unmapped row stays a placeholder.
+      if (members.some((m) => m.values.has(row.key))) values.set(row.key, vals[0])
+      return row
+    }
+
+    const order: string[] = []
+    const holders = new Map<string, string[]>()
+    members.forEach((m, i) => {
+      const v = display(vals[i])
+      if (!holders.has(v)) {
+        holders.set(v, [])
+        order.push(v)
+      }
+      holders.get(v)!.push(labelOf(m))
+    })
+    values.set(row.key, order.map((v) => `${holders.get(v)!.join(', ')}: ${v}`).join('\n'))
+    return { ...row, kind: 'text', options: undefined, link: undefined }
+  })
+
+  return {
+    tab: {
+      template: { ...template, rows },
+      title,
+      heading: heading(template, headingText),
+      values,
+      source: members[0].source,
+    },
+    linkedRows,
+  }
+}

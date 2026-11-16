@@ -186,7 +186,14 @@ export async function buildQuizzesHtml(
   selectedIds?: Set<string> | null,
   cancel?: CancelToken | null,
   progress?: ProgressReporter | null,
-): Promise<{ html: string; courseName: string; classicCount: number; newQuizCount: number } | null> {
+): Promise<{
+  html: string
+  courseName: string
+  classicCount: number
+  newQuizCount: number
+  /** Each quiz's id, in the order its Heading 2 appears in the document. */
+  quizIds: string[]
+} | null> {
   const course = await canvasGetOne<CanvasCourse>(`/courses/${ref.courseId}`, ref)
   const allQuizzes = await canvasGet<CanvasQuiz>(`/courses/${ref.courseId}/quizzes`, ref)
   const quizzes = selectedIds
@@ -273,6 +280,7 @@ export async function buildQuizzesHtml(
     courseName: course.name,
     classicCount,
     newQuizCount,
+    quizIds: quizzes.map((q) => String(q.id)),
   }
 }
 

@@ -1,7 +1,7 @@
 import { getAccessToken } from './googleAuth'
 import { googleApiMessage, googleFetch } from './googleMessages'
 import { SettingsData } from './settingsExport'
-import { cellValue, sheetRangeA1, sheetsFormatRequests, validationRuns } from './sheetsLayout'
+import { cellValue, linkRuns, sheetRangeA1, sheetsFormatRequests, validationRuns } from './sheetsLayout'
 import { apiNotEnabledMessage } from './googleSheetsErrors'
 
 /**
@@ -54,10 +54,25 @@ async function sheetsFetch(url: string, accessToken: string, init?: RequestInit)
   return res.json()
 }
 
+/**
+ * A value cell holding several links — one line per item on a combined tab (the comprehensive
+ * extraction's Quiz Questions row). Written after the values, as rich text, because a plain
+ * value can carry only one link.
+ */
+export interface LinkedCell {
+  /** Index into `data.tabs`. */
+  tab: number
+  /** Index into that tab's template rows. */
+  row: number
+  text: string
+  links: Array<{ start: number; end: number; uri: string }>
+}
+
 export async function createSettingsSpreadsheet(
   data: SettingsData,
   title: string,
-): Promise<{ id: string; webViewLink: string }> {
+  linkedCells: LinkedCell[] = [],
+): Promise<{ id: string; webViewLink: string; sheetIds: number[] }> {
   const accessToken = await getAccessToken()
 
   const created = (await sheetsFetch(SHEETS_BASE, accessToken, {
@@ -137,5 +152,24 @@ export async function createSettingsSpreadsheet(
     body: JSON.stringify({ valueInputOption: 'RAW', data: valueRanges }),
   })
 
-  return { id: spreadsheetId, webViewLink: created.spreadsheetUrl }
+  const sheetIds = created.sheets.map((sh) => sh.properties.sheetId)
+
+  if (linkedCells.length > 0) {
+    const requests = linkedCells.map((cell) => ({
+      updateCells: {
+        // +1: grid row 0 is the heading, so template row n sits on grid row n + 1.
+        start: { sheetId: sheetIds[cell.tab], rowIndex: cell.row + 1, columnIndex: 1 },
+        rows: [{ values: [{ userEnteredValue: { stringValue: cell.text }, textFormatRuns: linkRuns(cell) }] }],
+        fields: 'userEnteredValue,textFormatRuns',
+      },
+    }))
+    for (let i = 0; i < requests.length; i += BATCH_CHUNK) {
+      await sheetsFetch(`${SHEETS_BASE}/${spreadsheetId}:batchUpdate`, accessToken, {
+        method: 'POST',
+        body: JSON.stringify({ requests: requests.slice(i, i + BATCH_CHUNK) }),
+      })
+    }
+  }
+
+  return { id: spreadsheetId, webViewLink: created.spreadsheetUrl, sheetIds }
 }

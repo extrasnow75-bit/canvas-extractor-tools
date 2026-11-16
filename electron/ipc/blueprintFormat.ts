@@ -190,12 +190,17 @@ export type CanvasToolName =
  * Arial 11pt bold red, then "; Link to settings tab" in the same red. A Page, a File and an
  * External Link have no settings tab, so their line is the name alone.
  */
-export function toolLabel(label: CanvasToolName): string {
+export function toolLabel(label: CanvasToolName, settingsHref?: string): string {
   const red = `font-family:${FONT};font-size:11pt;font-weight:bold;color:${RED};`
+  // The comprehensive extraction passes the address of the item's settings tab, and the phrase
+  // becomes a real link to it. The link keeps the line's red so the template still reads the same.
+  const phrase = settingsHref
+    ? `<a href="${escapeHtml(settingsHref)}" style="${red}"><span style="${red}">${SETTINGS_TAB_PHRASE}</span></a>`
+    : SETTINGS_TAB_PHRASE
   return (
     `<p style="${NO_INDENT}margin-top:0;margin-bottom:0;">` +
     `<span style="${red}">${escapeHtml(label)}</span>` +
-    (TOOLS_WITH_SETTINGS_TAB.has(label) ? `<span style="${red}">; ${SETTINGS_TAB_PHRASE}</span>` : '') +
+    (TOOLS_WITH_SETTINGS_TAB.has(label) ? `<span style="${red}">; ${phrase}</span>` : '') +
     '</p>'
   )
 }

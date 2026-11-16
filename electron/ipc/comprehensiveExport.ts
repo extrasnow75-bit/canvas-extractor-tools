@@ -1,0 +1,281 @@
+/**
+ * The comprehensive extraction: the course content, settings tables and quiz questions as three
+ * Google files, linked to each other.
+ *
+ * Two steps, so the person can review the settings tabs between them:
+ *
+ *   plan   Reads the course's settings from Canvas and proposes the tabs (comprehensivePlan.ts).
+ *          The settings read here are kept in memory for the build, so Canvas is not asked twice.
+ *   build  1. The quiz questions document. Its quiz headings are read back for their ids.
+ *          2. The settings Sheet, from the reviewed tabs. Quiz Questions rows link to the headings.
+ *          3. The content document. Each "Link to settings tab" links to its item's tab.
+ *
+ * The order matters: each file needs the addresses of the one made before it.
+ */
+import type { IpcMainInvokeEvent } from 'electron'
+import { randomUUID } from 'crypto'
+import {
+  parseCourseUrl,
+  canvasGet,
+  CourseRef,
+  beginJob,
+  endJob,
+  isCancellation,
+  throwIfCancelled,
+} from './canvasUtils'
+import { buildContentHtml, itemKey, makeProgressReporter, CanvasModule, CanvasModuleItem } from './canvasExport'
+import { buildQuizzesHtml } from './quizExport'
+import { buildSettingsData, SettingsData, SettingsTab, ACCESS_CODE_WARNING } from './settingsExport'
+import { createSettingsSpreadsheet, LinkedCell } from './googleSheets'
+import { uploadHtmlAsDoc, openInBrowser } from './googleDrive'
+import { applyDueHeaderBorders, applyToolChips, readHeading2Ids } from './googleDocs'
+import { verifySignIn } from './googleAuth'
+import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './googleMessages'
+import { finishingTouchNote, type FinishingFailure } from './finishingTouches'
+import { headingName, itemKeyOf, mergeGroup, proposePlan, type Plan } from './comprehensivePlan'
+import { safeTabTitle } from './settingsExport'
+
+const BAD_URL = 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345'
+
+interface StoredPlan {
+  courseUrl: string
+  data: SettingsData
+  /** Content picker keys, or null for the whole course. */
+  contentIds: string[] | null
+  proposed: Plan
+}
+
+/** Plans waiting for their build. Kept for one build each; a new plan replaces nothing else. */
+const plans = new Map<string, StoredPlan>()
+
+export type ComprehensivePlanResult =
+  | ({ ok: true; planId: string; courseName: string } & Plan)
+  | { ok: false; message: string; cancelled?: boolean }
+
+export type ComprehensiveBuildResult =
+  | {
+      ok: true
+      message: string
+      links: { content: string; settings: string; quizzes?: string }
+      tabCount: number
+    }
+  | { ok: false; message: string; cancelled?: boolean }
+
+async function googleReady(): Promise<string | null> {
+  const signedIn = await verifySignIn()
+  if (signedIn === 'none') return MSG_NOT_SIGNED_IN
+  if (signedIn === 'expired') return MSG_SIGN_IN_EXPIRED
+  return null
+}
+
+/** The module items a content-picker selection names, as (type, content id) pairs. */
+async function selectedContent(ref: CourseRef, ids: Set<string>): Promise<Array<{ type: string; id: number }>> {
+  const modules = await canvasGet<CanvasModule>(`/courses/${ref.courseId}/modules`, ref)
+  const out: Array<{ type: string; id: number }> = []
+  for (const mod of modules) {
+    throwIfCancelled(ref.cancel)
+    const items = await canvasGet<CanvasModuleItem>(`/courses/${ref.courseId}/modules/${mod.id}/items`, ref)
+    for (const it of items) {
+      if (ids.has(itemKey(it)) && it.content_id != null) out.push({ type: it.type, id: Number(it.content_id) })
+    }
+  }
+  return out
+}
+
+/** Whether a settings tab describes a module item of this type and content id. */
+function describes(tab: SettingsTab, type: string, id: number): boolean {
+  const s = tab.source
+  if (!s) return false
+  if (type === 'Assignment') return s.assignmentId === id && s.kind !== 'quiz'
+  if (type === 'Discussion') return s.discussionId === id
+  if (type === 'Quiz') return s.quizId === id
+  return false
+}
+
+export async function handleComprehensivePlan(
+  e: IpcMainInvokeEvent,
+  args: { courseUrl: string; token: string; selectedIds?: string[]; combine: boolean; jobId?: string },
+): Promise<ComprehensivePlanResult> {
+  const parsed = parseCourseUrl(args.courseUrl)
+  if (!parsed) return { ok: false, message: BAD_URL }
+  const notReady = await googleReady()
+  if (notReady) return { ok: false, message: notReady }
+
+  const cancel = beginJob(args.jobId)
+  const ref: CourseRef = { ...parsed, token: args.token, cancel }
+  try {
+    const data = await buildSettingsData(ref, null, cancel, makeProgressReporter(e, args.jobId))
+    if (args.selectedIds) {
+      const chosen = await selectedContent(ref, new Set(args.selectedIds))
+      data.tabs = data.tabs.filter(
+        (t) => t.source?.kind === 'course' || chosen.some((c) => describes(t, c.type, c.id)),
+      )
+    }
+    const proposed = proposePlan(data.tabs, args.combine)
+    const planId = randomUUID()
+    plans.set(planId, { courseUrl: args.courseUrl, data, contentIds: args.selectedIds ?? null, proposed })
+    return { ok: true, planId, courseName: data.courseName, ...proposed }
+  } catch (err) {
+    if (isCancellation(err)) return { ok: false, message: 'Stopped. Nothing was made.', cancelled: true }
+    throw err
+  } finally {
+    endJob(args.jobId)
+  }
+}
+
+export async function handleComprehensiveBuild(
+  e: IpcMainInvokeEvent,
+  args: {
+    planId: string
+    courseUrl: string
+    token: string
+    tabs: Array<{ name: string; itemKeys: string[] }>
+    jobId?: string
+  },
+): Promise<ComprehensiveBuildResult> {
+  const stored = plans.get(args.planId)
+  if (!stored || stored.courseUrl !== args.courseUrl) {
+    return { ok: false, message: 'This review is out of date. Start the comprehensive extraction again.' }
+  }
+  const parsed = parseCourseUrl(args.courseUrl)
+  if (!parsed) return { ok: false, message: BAD_URL }
+  const notReady = await googleReady()
+  if (notReady) return { ok: false, message: notReady }
+
+  // The reviewed tabs must cover the planned items exactly once each, and a tab may hold only one
+  // kind of item: the renderer is not trusted to have kept to that.
+  const byKey = new Map<string, SettingsTab>()
+  stored.data.tabs.forEach((t, i) => byKey.set(itemKeyOf(t, i), t))
+  const seen = new Set<string>()
+  for (const tab of args.tabs) {
+    if (tab.itemKeys.length === 0) continue
+    const kind = byKey.get(tab.itemKeys[0])?.template.kind
+    for (const key of tab.itemKeys) {
+      const t = byKey.get(key)
+      if (!t || seen.has(key) || t.template.kind !== kind) {
+        return { ok: false, message: 'The reviewed tabs do not match the course. Start the comprehensive extraction again.' }
+      }
+      seen.add(key)
+    }
+  }
+  if (seen.size !== byKey.size) {
+    return { ok: false, message: 'Some items were left out of every tab. Start the comprehensive extraction again.' }
+  }
+
+  const cancel = beginJob(args.jobId)
+  const ref: CourseRef = { ...parsed, token: args.token, cancel }
+  const progress = makeProgressReporter(e, args.jobId)
+  const unfinished: FinishingFailure[] = []
+  const courseName = stored.data.courseName
+
+  try {
+    progress?.(0, 3)
+
+    // 1. Quiz questions, then the id Google gave each quiz's heading.
+    const quizIds = stored.data.tabs.map((t) => t.source?.quizId).filter((id): id is number => id != null)
+    const quizLinks = new Map<number, string>()
+    let quizzesLink: string | undefined
+    if (quizIds.length > 0) {
+      const built = await buildQuizzesHtml(ref, new Set(quizIds.map(String)), cancel, null)
+      throwIfCancelled(cancel)
+      if (built) {
+        const doc = await uploadHtmlAsDoc(built.html, `${courseName} Quiz Questions`)
+        quizzesLink = doc.webViewLink
+        try {
+          const headings = await readHeading2Ids(doc.id)
+          if (headings.length === built.quizIds.length) {
+            built.quizIds.forEach((id, i) =>
+              quizLinks.set(Number(id), `https://docs.google.com/document/d/${doc.id}/edit#heading=${headings[i].headingId}`),
+            )
+          } else {
+            unfinished.push({ missing: 'the links from the Sheet to each quiz’s questions (the quiz headings did not line up)', error: null })
+          }
+        } catch (err) {
+          unfinished.push({ missing: 'the links from the Sheet to each quiz’s questions', error: err })
+        }
+      }
+    }
+    progress?.(1, 3)
+    throwIfCancelled(cancel)
+
+    // 2. The settings Sheet, one tab per reviewed tab.
+    const used = new Set<string>()
+    const linkedCells: LinkedCell[] = []
+    const tabs: SettingsTab[] = []
+    const tabOfKey = new Map<string, number>()
+    const proposedNames = new Map(stored.proposed.tabs.map((t) => [t.itemKeys.join('|'), t.name]))
+    for (const reviewed of args.tabs) {
+      if (reviewed.itemKeys.length === 0) continue
+      const members = reviewed.itemKeys.map((k) => byKey.get(k)!)
+      const title = safeTabTitle(reviewed.name.trim() || members[0].title, used)
+      // A single item under its proposed name keeps its full title in the heading: the tab name
+      // may have been shortened to fit, the heading need not be.
+      const unchanged = proposedNames.get(reviewed.itemKeys.join('|')) === reviewed.name
+      const headingText =
+        members.length === 1 && unchanged ? members[0].source?.label ?? headingName(title) : headingName(reviewed.name.trim() || title)
+      const merged = mergeGroup(members, title, headingText, (m) =>
+        m.source?.quizId != null ? quizLinks.get(m.source.quizId) : undefined,
+      )
+      const index = tabs.length
+      tabs.push(merged.tab)
+      for (const row of merged.linkedRows) linkedCells.push({ tab: index, ...row })
+      for (const key of reviewed.itemKeys) tabOfKey.set(key, index)
+    }
+    const sheet = await createSettingsSpreadsheet(
+      { courseName, tabs, containsAccessCode: stored.data.containsAccessCode },
+      `${courseName} Settings Tables`,
+      linkedCells,
+    )
+    const tabUrl = (index: number) => `https://docs.google.com/spreadsheets/d/${sheet.id}/edit#gid=${sheet.sheetIds[index]}`
+    progress?.(2, 3)
+    throwIfCancelled(cancel)
+
+    // 3. The content document, each settings-bearing item linked to its tab.
+    const built = await buildContentHtml(
+      ref,
+      stored.contentIds ? new Set(stored.contentIds) : null,
+      cancel,
+      null,
+      false,
+      (type, id) => {
+        const i = stored.data.tabs.findIndex((t) => describes(t, type, id))
+        if (i < 0) return undefined
+        const index = tabOfKey.get(itemKeyOf(stored.data.tabs[i], i))
+        return index === undefined ? undefined : tabUrl(index)
+      },
+    )
+    const content = await uploadHtmlAsDoc(built.html, `${courseName} — Course Content Extraction`)
+    try {
+      await applyDueHeaderBorders(content.id)
+    } catch (err) {
+      unfinished.push({ missing: 'the blue lines above and below the “Due by” headings', error: err })
+    }
+    try {
+      await applyToolChips(content.id)
+    } catch (err) {
+      unfinished.push({ missing: 'the dropdown menus on the Canvas tool names and icons (they stay plain red text)', error: err })
+    }
+    progress?.(3, 3)
+
+    plans.delete(args.planId)
+    await openInBrowser(content.webViewLink)
+    const shared = tabs.length < stored.data.tabs.length ? ` ${stored.data.tabs.length} items share ${tabs.length} settings tabs.` : ''
+    return {
+      ok: true,
+      message:
+        `Made the content document, the settings Sheet${quizzesLink ? ' and the quiz questions document' : ''}, linked to each other.` +
+        shared +
+        (stored.data.containsAccessCode ? ACCESS_CODE_WARNING : '') +
+        finishingTouchNote(unfinished),
+      links: { content: content.webViewLink, settings: sheet.webViewLink, quizzes: quizzesLink },
+      tabCount: tabs.length,
+    }
+  } catch (err) {
+    if (isCancellation(err)) {
+      return { ok: false, message: 'Stopped. Files already made stay in your Drive.', cancelled: true }
+    }
+    throw err
+  } finally {
+    endJob(args.jobId)
+  }
+}

@@ -32,6 +32,7 @@ import { checkForUpdate, checkNow, RELEASES_PAGE } from './ipc/updateCheck'
 import { rememberSavePath, rememberSaveFolder, isExportedFolder } from './ipc/savePaths'
 import { handleMarkdownExport } from './ipc/markdownExport'
 import { handleImsccExport } from './ipc/imsccExport'
+import { handleComprehensivePlan, handleComprehensiveBuild } from './ipc/comprehensiveExport'
 import { readSettings, updateSettings } from './ipc/settings'
 import {
   applyZoomLevel,
@@ -307,6 +308,8 @@ ipcMain.handle('canvas:exportRubrics', guarded(handleRubricExport))
 ipcMain.handle('canvas:exportSettings', guarded(handleSettingsExport))
 ipcMain.handle('canvas:exportMarkdown', guarded(handleMarkdownExport))
 ipcMain.handle('canvas:exportImscc', guarded(handleImsccExport))
+ipcMain.handle('canvas:comprehensivePlan', guarded(handleComprehensivePlan))
+ipcMain.handle('canvas:comprehensiveBuild', guarded(handleComprehensiveBuild))
 
 // Stop a running extraction. Cancellation is cooperative: the builders check between
 // items, so the extraction ends at its next checkpoint rather than instantly.

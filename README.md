@@ -10,6 +10,9 @@ Three extractions, each producing one document:
 | Course content | Home page, syllabus, and every module item in Modules-page order — pages, assignments, discussions, quiz instructions, files, external links |
 | Classic quizzes | Every question and answer, with correct-answer designations |
 | Rubrics | Every rubric as a table, with criteria and rating levels |
+| Comprehensive extraction (prototype) | Content, settings tables and quiz questions as three linked Google files; identical settings can share a tab |
+| Full course export | Canvas’s own .imscc export of the whole course, saved to your computer |
+| Markdown file course extraction | Pages, assignments, discussions, quizzes, modules, syllabus and files as a folder of .md files |
 
 A fourth card, **Clean course document**, makes a reader's version of the course content: the
 same modules, pages, assignments, discussions and quiz instructions, but with the Blueprint

@@ -339,3 +339,14 @@ export function sheetsFormatRequests(
 
   return requests
 }
+
+/** Text runs for a multi-link cell: each link starts a linked run, and the text after it goes back to plain. */
+export function linkRuns(cell: { text: string; links: Array<{ start: number; end: number; uri: string }> }): Array<{ startIndex: number; format: Record<string, unknown> }> {
+  const runs: Array<{ startIndex: number; format: Record<string, unknown> }> = []
+  for (const link of [...cell.links].sort((a, b) => a.start - b.start)) {
+    if (link.end <= link.start) continue
+    runs.push({ startIndex: link.start, format: { link: { uri: link.uri }, underline: true, foregroundColor: { red: 0.0667, green: 0.3333, blue: 0.8 } } })
+    if (link.end < cell.text.length) runs.push({ startIndex: link.end, format: {} })
+  }
+  return runs
+}

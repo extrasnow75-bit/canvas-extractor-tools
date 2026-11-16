@@ -4,6 +4,7 @@ import { Link2, CheckCircle2, Check, Loader2, RotateCcw, Archive, FolderDown } f
 import { ToolTile } from './ToolTile'
 import { MarkdownTile } from './MarkdownTile'
 import { ImsccTile } from './ImsccTile'
+import { ComprehensiveTile } from './ComprehensiveTile'
 import { CoursePicker } from './CoursePicker'
 import { googleLine } from './googleView'
 import { validateView } from './validateView'
@@ -444,6 +445,15 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
       <GoogleStatusLine state={googleCheck} who={googleWho} onSignIn={onOpenSetup} />
 
       <div className="space-y-3">
+        {/* Prototype: the content, settings and quiz extractions as three linked Google files. */}
+        <ComprehensiveTile
+          key={`comprehensive-${resetKey}`}
+          courseUrl={courseUrl.trim()}
+          token={token}
+          googleReady={googleReady}
+          onStatusChange={handleStatusChange}
+        />
+
         {TOOLS.map((t) => (
           <ToolTile
             key={`${t.id}-${resetKey}`}

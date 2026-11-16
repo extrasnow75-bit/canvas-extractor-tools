@@ -230,12 +230,18 @@ interface RenderedItem {
  * instead of appending to a shared array, because with several of these in flight the order
  * of completion says nothing about the order they belong in.
  */
+/** For the comprehensive extraction: the settings-tab address for a module item, if it has one. */
+export type SettingsLinkLookup = (type: 'Assignment' | 'Discussion' | 'Quiz', contentId: number) => string | undefined
+
 async function renderModuleItem(
   item: CanvasModuleItem,
   ref: CourseRef,
   cssBorders: boolean,
   files: FileNameCache,
+  settingsLink?: SettingsLinkLookup,
 ): Promise<RenderedItem> {
+  const linkFor = (type: 'Assignment' | 'Discussion' | 'Quiz') =>
+    settingsLink && item.content_id != null ? settingsLink(type, Number(item.content_id)) : undefined
   switch (item.type) {
     case 'Page': {
       const page = await canvasGetOne<CanvasPage>(
@@ -258,7 +264,7 @@ async function renderModuleItem(
       return {
         parts: [
           itemTitle(asgn.name),
-          toolLabel(assignmentToolName(asgn)),
+          toolLabel(assignmentToolName(asgn), linkFor('Assignment')),
           await formatBody(asgn.description, ref, files),
         ],
       }
@@ -271,7 +277,7 @@ async function renderModuleItem(
       return {
         parts: [
           itemTitle(disc.title),
-          toolLabel('Discussion'),
+          toolLabel('Discussion', linkFor('Discussion')),
           await formatBody(disc.message, ref, files),
         ],
       }
@@ -287,7 +293,7 @@ async function renderModuleItem(
       return {
         parts: [
           itemTitle(quiz.title),
-          toolLabel('Quiz (Classic)'),
+          toolLabel('Quiz (Classic)', linkFor('Quiz')),
           await formatBody(quiz.description, ref, files),
         ],
       }
@@ -423,6 +429,8 @@ export async function buildContentHtml(
    * due-header rules there, and leaving the CSS in makes the importer emit grey ones too.
    */
   cssBorders = true,
+  /** Comprehensive extraction only: turns each "Link to settings tab" into a link to its tab. */
+  settingsLink?: SettingsLinkLookup,
 ): Promise<{ html: string; courseName: string; moduleCount: number }> {
   const course = await canvasGetOne<CanvasCourse>(
     `/courses/${ref.courseId}?include[]=syllabus_body`,
@@ -495,7 +503,7 @@ export async function buildContentHtml(
     // Checked per item rather than per batch, so Stop takes effect within one request rather
     // than after the whole in-flight group drains.
     throwIfCancelled(cancel)
-    const result = await renderModuleItem(flatItems[i], ref, cssBorders, files)
+    const result = await renderModuleItem(flatItems[i], ref, cssBorders, files, settingsLink)
     done++
     progress?.(done, total)
     return result

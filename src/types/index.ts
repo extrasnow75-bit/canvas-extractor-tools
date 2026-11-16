@@ -145,6 +145,20 @@ declare global {
           savePath: string
           jobId?: string
         }): Promise<ExportResult>
+        comprehensivePlan(args: {
+          courseUrl: string
+          token: string
+          selectedIds?: string[]
+          combine: boolean
+          jobId?: string
+        }): Promise<ComprehensivePlanResult>
+        comprehensiveBuild(args: {
+          planId: string
+          courseUrl: string
+          token: string
+          tabs: Array<{ name: string; itemKeys: string[] }>
+          jobId?: string
+        }): Promise<ComprehensiveBuildResult>
         exportToDrive(args: {
           tool: Tool
           courseUrl: string
@@ -195,3 +209,27 @@ export type ListCoursesResult =
 export type ListModulesResult =
   | { ok: true; modules: Array<{ id: string; name: string; itemCount: number }> }
   | { ok: false; message: string }
+
+/** The comprehensive extraction's proposed settings tabs (electron/ipc/comprehensivePlan.ts). */
+export interface PlanItem {
+  key: string
+  label: string
+  kind: string
+}
+export interface PlanTab {
+  id: string
+  kind: string
+  name: string
+  itemKeys: string[]
+}
+export interface NearMatch {
+  itemKey: string
+  tabId: string
+  diffs: Array<{ label: string; here: string; there: string }>
+}
+export type ComprehensivePlanResult =
+  | { ok: true; planId: string; courseName: string; items: PlanItem[]; tabs: PlanTab[]; near: NearMatch[] }
+  | { ok: false; message: string; cancelled?: boolean }
+export type ComprehensiveBuildResult =
+  | { ok: true; message: string; links: { content: string; settings: string; quizzes?: string }; tabCount: number }
+  | { ok: false; message: string; cancelled?: boolean }
