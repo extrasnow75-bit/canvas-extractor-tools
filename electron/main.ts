@@ -29,7 +29,9 @@ import { applyDueHeaderBorders, linkContentsToHeadings, applyToolChips, applyPag
 import { buildCleanHtml, handleCleanExport, DEFAULT_CLEAN_OPTIONS } from './ipc/cleanExport'
 import { listItemsForTool, PickerTool } from './ipc/listItems'
 import { checkForUpdate, checkNow, RELEASES_PAGE } from './ipc/updateCheck'
-import { rememberSavePath } from './ipc/savePaths'
+import { rememberSavePath, rememberSaveFolder, isExportedFolder } from './ipc/savePaths'
+import { handleMarkdownExport } from './ipc/markdownExport'
+import { handleImsccExport } from './ipc/imsccExport'
 import { readSettings, updateSettings } from './ipc/settings'
 import {
   applyZoomLevel,
@@ -208,6 +210,24 @@ ipcMain.handle('dialog:saveFile', async (_e, opts: { defaultName: string; ext: s
 
 // ─── Update check ─────────────────────────────────────────────────────────────
 
+// A folder for an extraction that writes several files. Redeemed once; see savePaths.ts.
+ipcMain.handle('dialog:chooseFolder', async (_e, opts: { title: string }) => {
+  const { filePaths, canceled } = await dialog.showOpenDialog({
+    title: opts.title,
+    defaultPath: app.getPath('downloads'),
+    properties: ['openDirectory', 'createDirectory'],
+  })
+  if (canceled || filePaths.length === 0) return null
+  rememberSaveFolder(filePaths[0])
+  return filePaths[0]
+})
+
+// Opens only a folder an extraction created, never an arbitrary path from the renderer.
+ipcMain.handle('app:showExportedFolder', async (_e, folderPath: string) => {
+  if (!isExportedFolder(folderPath)) return false
+  return (await shell.openPath(folderPath)) === ''
+})
+
 ipcMain.handle('app:version', () => app.getVersion())
 ipcMain.handle('app:checkUpdate', () => checkForUpdate())
 
@@ -285,6 +305,8 @@ ipcMain.handle('canvas:exportClean', guarded(handleCleanExport))
 ipcMain.handle('canvas:exportQuizzes', guarded(handleQuizExport))
 ipcMain.handle('canvas:exportRubrics', guarded(handleRubricExport))
 ipcMain.handle('canvas:exportSettings', guarded(handleSettingsExport))
+ipcMain.handle('canvas:exportMarkdown', guarded(handleMarkdownExport))
+ipcMain.handle('canvas:exportImscc', guarded(handleImsccExport))
 
 // Stop a running extraction. Cancellation is cooperative: the builders check between
 // items, so the extraction ends at its next checkpoint rather than instantly.
@@ -338,6 +360,22 @@ ipcMain.handle('canvas:getCourseName', async (e, args: { courseUrl: string; toke
     return { ok: false, message: e instanceof Error ? e.message : 'Could not load course.' }
   }
 })
+
+// The modules, for choosing which ones the markdown export writes.
+ipcMain.handle(
+  'canvas:listModules',
+  guarded(async (_e, args: { courseUrl: string; token: string }) => {
+    const parsed = parseCourseUrl(args.courseUrl)
+    if (!parsed) return { ok: false, message: 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345' }
+    const ref: CourseRef = { ...parsed, token: args.token }
+    try {
+      const modules = await canvasGet<{ id: number; name: string; items_count?: number }>(`/courses/${ref.courseId}/modules`, ref)
+      return { ok: true, modules: modules.map((m) => ({ id: String(m.id), name: m.name, itemCount: m.items_count ?? 0 })) }
+    } catch (e) {
+      return { ok: false, message: e instanceof Error ? e.message : 'Could not load the modules.' }
+    }
+  }),
+)
 
 // ─── The person's own courses (for the "Choose from my courses" list) ─────────
 

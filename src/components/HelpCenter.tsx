@@ -424,6 +424,29 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             </div>
           </Section>
 
+          <Section id="folder-and-course-file" title="Markdown file course extraction and full course export">
+            <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-3">
+              <div>
+                <h4 className="text-sm font-black text-gray-900 mb-1">Markdown file course extraction</h4>
+                <p className="text-sm text-gray-600">
+                  Writes a new folder of text files on your computer: pages, assignments, discussions,
+                  classic quizzes, the syllabus, the modules (in <span className="font-bold">canvas.toml</span>)
+                  and the files and images the content uses. It only reads from Canvas. Open{' '}
+                  <span className="font-bold">export-report.md</span> in the folder to see what was written and
+                  what could not be carried over. You can choose which modules to export.
+                </p>
+              </div>
+              <div>
+                <h4 className="text-sm font-black text-gray-900 mb-1">Full course export (.imscc)</h4>
+                <p className="text-sm text-gray-600">
+                  Asks Canvas to build its own export of the whole course and saves it as one file you can
+                  import into another Canvas course. This adds an entry to the course's export history in
+                  Canvas and changes nothing else. Neither of these two needs Google sign-in.
+                </p>
+              </div>
+            </div>
+          </Section>
+
           <Section id="quiz-extraction" title="Quiz extraction">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-3">
               <div>

@@ -25,3 +25,35 @@ export function consumeSavePath(path: string): string {
   }
   return path
 }
+
+/**
+ * The same single-use rule for a folder, for extractions that write several files.
+ *
+ * The folder picker records what it hands out and the extraction redeems it. The extraction
+ * then makes a new folder of its own inside it and writes only there, so a compromised renderer
+ * cannot point an extraction at an arbitrary existing directory.
+ */
+const issuedFolders = new Set<string>()
+
+export function rememberSaveFolder(path: string): void {
+  issuedFolders.add(path)
+}
+
+/** Throws unless `path` came from the folder picker and has not already been used. */
+export function consumeSaveFolder(path: string): string {
+  if (!issuedFolders.delete(path)) {
+    throw new Error('Refusing to write to a location that was not chosen in the folder picker.')
+  }
+  return path
+}
+
+/** Folders an extraction created, so "Open folder" can open only those. */
+const exportedFolders = new Set<string>()
+
+export function rememberExportedFolder(path: string): void {
+  exportedFolders.add(path)
+}
+
+export function isExportedFolder(path: string): boolean {
+  return exportedFolders.has(path)
+}

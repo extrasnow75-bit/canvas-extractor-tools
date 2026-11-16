@@ -177,7 +177,7 @@ export default function App() {
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           <span className="text-xs text-gray-600">
-            Extract Canvas course content, quizzes, rubrics, and settings
+            Extract Canvas courses as Google Docs, Sheets, markdown files, or a course export file (.imscc)
           </span>
           <div className="flex items-center gap-3 flex-shrink-0">
             <ZoomControl />

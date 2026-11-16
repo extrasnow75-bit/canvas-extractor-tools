@@ -30,6 +30,9 @@ contextBridge.exposeInMainWorld('api', {
     /** One step larger (delta > 0) or smaller. Resolves to the new level. */
     stepZoom: (delta: number): Promise<number> => ipcRenderer.invoke('app:stepZoom', delta),
     resetZoom: (): Promise<number> => ipcRenderer.invoke('app:resetZoom'),
+    /** Opens a folder an extraction created. Resolves false for any other path. */
+    showExportedFolder: (folderPath: string): Promise<boolean> =>
+      ipcRenderer.invoke('app:showExportedFolder', folderPath),
     /** Fires when zoom changes by any route, including the keyboard shortcuts. */
     onZoomChanged: (callback: (level: number) => void): (() => void) => {
       const listener = (_e: unknown, level: number) => callback(level)
@@ -45,6 +48,8 @@ contextBridge.exposeInMainWorld('api', {
   dialog: {
     saveFile: (opts: { defaultName: string; ext: string; label: string }): Promise<string | null> =>
       ipcRenderer.invoke('dialog:saveFile', opts),
+    chooseFolder: (opts: { title: string }): Promise<string | null> =>
+      ipcRenderer.invoke('dialog:chooseFolder', opts),
   },
   canvas: {
     /** 'unknown' means the check itself failed (offline, Canvas down) — not a verdict. */
@@ -57,8 +62,11 @@ contextBridge.exposeInMainWorld('api', {
     exportQuizzes: (args: unknown) => ipcRenderer.invoke('canvas:exportQuizzes', args),
     exportRubrics: (args: unknown) => ipcRenderer.invoke('canvas:exportRubrics', args),
     exportSettings: (args: unknown) => ipcRenderer.invoke('canvas:exportSettings', args),
+    exportMarkdown: (args: unknown) => ipcRenderer.invoke('canvas:exportMarkdown', args),
+    exportImscc: (args: unknown) => ipcRenderer.invoke('canvas:exportImscc', args),
     exportToDrive: (args: unknown) => ipcRenderer.invoke('canvas:exportToDrive', args),
     getCourseName: (args: unknown) => ipcRenderer.invoke('canvas:getCourseName', args),
+    listModules: (args: unknown) => ipcRenderer.invoke('canvas:listModules', args),
     listCourses: (args: unknown) => ipcRenderer.invoke('canvas:listCourses', args),
     listItems: (args: unknown) => ipcRenderer.invoke('canvas:listItems', args),
     cancelExport: (jobId: string): Promise<boolean> =>

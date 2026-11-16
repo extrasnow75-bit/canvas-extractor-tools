@@ -78,6 +78,7 @@ declare global {
         getZoom(): Promise<{ level: number; min: number; max: number }>
         stepZoom(delta: number): Promise<number>
         resetZoom(): Promise<number>
+        showExportedFolder(folderPath: string): Promise<boolean>
         onZoomChanged(callback: (level: number) => void): () => void
       }
       credentials: {
@@ -87,6 +88,7 @@ declare global {
       }
       dialog: {
         saveFile(opts: { defaultName: string; ext: string; label: string }): Promise<string | null>
+        chooseFolder(opts: { title: string }): Promise<string | null>
       }
       canvas: {
         /** 'unknown' means the check itself failed (offline, Canvas down) — not a verdict. */
@@ -130,6 +132,19 @@ declare global {
           selectedIds?: string[]
           jobId?: string
         }): Promise<ExportResult>
+        exportMarkdown(args: {
+          courseUrl: string
+          token: string
+          folderPath: string
+          moduleIds?: string[]
+          jobId?: string
+        }): Promise<ExportResult & { folderPath?: string }>
+        exportImscc(args: {
+          courseUrl: string
+          token: string
+          savePath: string
+          jobId?: string
+        }): Promise<ExportResult>
         exportToDrive(args: {
           tool: Tool
           courseUrl: string
@@ -143,6 +158,7 @@ declare global {
           callback: (data: { jobId: string; done: number; total: number }) => void,
         ): () => void
         getCourseName(args: { courseUrl: string; token: string }): Promise<CourseNameResult>
+        listModules(args: { courseUrl: string; token: string }): Promise<ListModulesResult>
         listCourses(args: { site: string; token: string }): Promise<ListCoursesResult>
         listItems(args: { tool: Tool; courseUrl: string; token: string }): Promise<ListItemsResult>
       }
@@ -174,4 +190,8 @@ export interface CourseChoice {
 
 export type ListCoursesResult =
   | { ok: true; site: string; courses: CourseChoice[] }
+  | { ok: false; message: string }
+
+export type ListModulesResult =
+  | { ok: true; modules: Array<{ id: string; name: string; itemCount: number }> }
   | { ok: false; message: string }
