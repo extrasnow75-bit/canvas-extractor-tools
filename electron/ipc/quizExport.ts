@@ -193,6 +193,8 @@ export async function buildQuizzesHtml(
   newQuizCount: number
   /** Each quiz's id, in the order its Heading 2 appears in the document. */
   quizIds: string[]
+  /** Each quiz's id and title, in document order, for matching its heading. */
+  order: Array<{ id: string; title: string }>
 } | null> {
   const course = await canvasGetOne<CanvasCourse>(`/courses/${ref.courseId}`, ref)
   const allQuizzes = await canvasGet<CanvasQuiz>(`/courses/${ref.courseId}/quizzes`, ref)
@@ -281,6 +283,7 @@ export async function buildQuizzesHtml(
     classicCount,
     newQuizCount,
     quizIds: quizzes.map((q) => String(q.id)),
+    order: quizzes.map((q) => ({ id: String(q.id), title: q.title })),
   }
 }
 

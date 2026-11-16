@@ -36,7 +36,8 @@ export const ComprehensiveIcon = () => (
 
 const STEPS = [
   { title: 'Quiz questions doc', detail: 'Each quiz heading is recorded so the Sheet can link to it.' },
-  { title: 'Settings Sheet', detail: 'Quiz tabs link to their questions.' },
+  { title: 'Rubrics doc', detail: 'Each rubric heading is recorded so the Sheet can link to it.' },
+  { title: 'Settings Sheet', detail: 'Tabs link to their quiz questions and rubrics.' },
   { title: 'Content doc', detail: 'Each “Link to settings tab” points at its tab.' },
 ]
 
@@ -57,8 +58,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   const [phase, setPhase] = useState<Phase>('idle')
   const [combine, setCombine] = useState(true)
   const [review, setReview] = useState(true)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [message, setMessage] = useState('')
-  const [links, setLinks] = useState<{ content: string; settings: string; quizzes?: string } | null>(null)
+  const [links, setLinks] = useState<{ content: string; settings: string; quizzes?: string; rubrics?: string } | null>(null)
 
   const [jobId, setJobId] = useState<string | null>(null)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -237,7 +239,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
     phase === 'planning'
       ? 'Reading the course settings…'
       : phase === 'building'
-        ? 'Making the three files…'
+        ? 'Making the four files…'
         : phase === 'review'
           ? `Review the settings tabs: ${tabs.length} proposed.`
           : phase === 'success'
@@ -269,11 +271,11 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             <span className="text-[10px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#0033a0] text-white">PROTOTYPE</span>
           </div>
           <p className="text-xs text-gray-600 mt-0.5">
-            Content, settings tables, and classic quizzes → three Google files, linked to each other
+            Content, settings tables, classic quizzes, and rubrics → four Google files, linked to each other
           </p>
         </div>
         <span className="text-[10px] font-black tracking-wide px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 flex-shrink-0">
-          3 GOOGLE FILES
+          4 GOOGLE FILES
         </span>
       </div>
 
@@ -310,7 +312,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
           <div className="mt-1.5 flex items-center justify-between text-[11px] text-gray-600 tabular-nums">
             <span>
               {phase === 'building'
-                ? `Step ${Math.min((progress?.done ?? 0) + 1, 3)} of 3`
+                ? `Step ${Math.min((progress?.done ?? 0) + 1, STEPS.length)} of ${STEPS.length}`
                 : progress && progress.total > 0
                   ? `${progress.done} of ${progress.total} settings read`
                   : 'Preparing…'}
@@ -539,7 +541,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                 blocked ? 'bg-gray-200 text-gray-700 cursor-not-allowed' : 'bg-[#0033a0] hover:bg-[#002d8f] text-white'
               }`}
             >
-              Build 3 linked Google files ({tabs.length} settings tabs)
+              Build 4 linked Google files ({tabs.length} settings tabs)
             </button>
             <button
               onClick={() => {
@@ -573,9 +575,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
               <Download className="w-4 h-4" aria-hidden="true" />
               {nothingSelected
                 ? 'Nothing selected'
-                : combine && review
-                  ? `Review settings tabs for ${isSubset ? 'selected' : 'all'} items`
-                  : `Extract ${isSubset ? 'selected' : 'all'} to 3 linked Google files`}
+                : isSubset
+                  ? 'Start comprehensive extraction of selected items'
+                  : 'Start comprehensive extraction'}
             </button>
             <button
               onClick={() => void openPicker()}
@@ -593,7 +595,19 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             </p>
           )}
 
-          <div className="mt-3 rounded-xl border border-gray-200 p-3 space-y-2.5">
+          <div className="mt-3">
+            <button
+              onClick={() => setAdvancedOpen((o) => !o)}
+              aria-expanded={advancedOpen}
+              aria-controls={advancedOpen ? 'comprehensive-advanced' : undefined}
+              className="flex items-center gap-1 text-xs font-black text-[#0033a0] rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+            >
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${advancedOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+              Advanced options
+            </button>
+          </div>
+          {advancedOpen && (
+          <div id="comprehensive-advanced" className="mt-2 rounded-xl border border-gray-200 p-3 space-y-2.5">
             <p className="text-[10px] font-black uppercase tracking-wide text-gray-600">Settings tabs</p>
             <label className="flex items-start gap-2 text-[12.5px] text-gray-800 cursor-pointer">
               <input
@@ -625,6 +639,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
               </span>
             </label>
           </div>
+          )}
 
           <p id="comprehensive-google" className="text-xs text-gray-600 mt-2">
             {googleReady
@@ -730,6 +745,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                     { name: 'Course content (Google Doc)', url: links.content, color: '#EA4335' },
                     { name: 'Settings tables (Google Sheet)', url: links.settings, color: '#34A853' },
                     ...(links.quizzes ? [{ name: 'Quiz questions (Google Doc)', url: links.quizzes, color: '#FBBC05' }] : []),
+                    ...(links.rubrics ? [{ name: 'Rubrics (Google Doc)', url: links.rubrics, color: '#4285F4' }] : []),
                   ].map((f) => (
                     <li key={f.name} className="flex items-center gap-2.5 bg-white border border-gray-200 rounded-lg px-2.5 py-2">
                       <span className="w-3 h-[15px] rounded-sm flex-shrink-0" style={{ background: f.color }} aria-hidden="true" />

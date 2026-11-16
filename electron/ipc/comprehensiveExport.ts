@@ -7,8 +7,10 @@
  *   plan   Reads the course's settings from Canvas and proposes the tabs (comprehensivePlan.ts).
  *          The settings read here are kept in memory for the build, so Canvas is not asked twice.
  *   build  1. The quiz questions document. Its quiz headings are read back for their ids.
- *          2. The settings Sheet, from the reviewed tabs. Quiz Questions rows link to the headings.
- *          3. The content document. Each "Link to settings tab" links to its item's tab.
+ *          2. The rubrics document, read back the same way.
+ *          3. The settings Sheet, from the reviewed tabs. Quiz Questions and Link to Rubric rows
+ *             link to those headings.
+ *          4. The content document. Each "Link to settings tab" links to its item's tab.
  *
  * The order matters: each file needs the addresses of the one made before it.
  */
@@ -25,6 +27,7 @@ import {
 } from './canvasUtils'
 import { buildContentHtml, itemKey, makeProgressReporter, CanvasModule, CanvasModuleItem } from './canvasExport'
 import { buildQuizzesHtml } from './quizExport'
+import { buildRubricsHtml } from './rubricExport'
 import { buildSettingsData, SettingsData, SettingsTab, ACCESS_CODE_WARNING } from './settingsExport'
 import { createSettingsSpreadsheet, LinkedCell } from './googleSheets'
 import { uploadHtmlAsDoc, openInBrowser } from './googleDrive'
@@ -32,7 +35,7 @@ import { applyDueHeaderBorders, applyToolChips, readHeading2Ids } from './google
 import { verifySignIn } from './googleAuth'
 import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './googleMessages'
 import { finishingTouchNote, type FinishingFailure } from './finishingTouches'
-import { headingName, itemKeyOf, mergeGroup, proposePlan, type Plan } from './comprehensivePlan'
+import { headingName, itemKeyOf, matchHeadings, mergeGroup, proposePlan, type Plan } from './comprehensivePlan'
 import { safeTabTitle } from './settingsExport'
 
 const BAD_URL = 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345'
@@ -56,7 +59,7 @@ export type ComprehensiveBuildResult =
   | {
       ok: true
       message: string
-      links: { content: string; settings: string; quizzes?: string }
+      links: { content: string; settings: string; quizzes?: string; rubrics?: string }
       tabCount: number
     }
   | { ok: false; message: string; cancelled?: boolean }
@@ -169,7 +172,7 @@ export async function handleComprehensiveBuild(
   const courseName = stored.data.courseName
 
   try {
-    progress?.(0, 3)
+    progress?.(0, 4)
 
     // 1. Quiz questions, then the id Google gave each quiz's heading.
     const quizIds = stored.data.tabs.map((t) => t.source?.quizId).filter((id): id is number => id != null)
@@ -182,23 +185,52 @@ export async function handleComprehensiveBuild(
         const doc = await uploadHtmlAsDoc(built.html, `${courseName} Quiz Questions`)
         quizzesLink = doc.webViewLink
         try {
-          const headings = await readHeading2Ids(doc.id)
-          if (headings.length === built.quizIds.length) {
-            built.quizIds.forEach((id, i) =>
-              quizLinks.set(Number(id), `https://docs.google.com/document/d/${doc.id}/edit#heading=${headings[i].headingId}`),
-            )
-          } else {
-            unfinished.push({ missing: 'the links from the Sheet to each quiz’s questions (the quiz headings did not line up)', error: null })
+          const matched = matchHeadings(built.order, await readHeading2Ids(doc.id))
+          for (const [id, headingId] of matched) {
+            quizLinks.set(Number(id), `https://docs.google.com/document/d/${doc.id}/edit#heading=${headingId}`)
+          }
+          if (matched.size < built.order.length) {
+            unfinished.push({
+              missing: `the links to ${built.order.length - matched.size} quiz${built.order.length - matched.size === 1 ? '' : 'zes'} whose heading could not be found`,
+              error: null,
+            })
           }
         } catch (err) {
           unfinished.push({ missing: 'the links from the Sheet to each quiz’s questions', error: err })
         }
       }
     }
-    progress?.(1, 3)
+    progress?.(1, 4)
     throwIfCancelled(cancel)
 
-    // 2. The settings Sheet, one tab per reviewed tab.
+    // 2. Rubrics: every rubric in the course for a whole-course run, otherwise those attached to the
+    // chosen items. Then each rubric heading's id, for the Link to Rubric rows.
+    const rubricIds = stored.contentIds
+      ? new Set(stored.data.tabs.map((t) => t.source?.rubricId).filter((id): id is number => id != null).map(String))
+      : null
+    const rubricInfo = new Map<number, { title: string; uri?: string }>()
+    let rubricsLink: string | undefined
+    if (!rubricIds || rubricIds.size > 0) {
+      const built = await buildRubricsHtml(ref, rubricIds, cancel, null)
+      throwIfCancelled(cancel)
+      if (built) {
+        for (const r of built.order) rubricInfo.set(Number(r.id), { title: r.title })
+        const doc = await uploadHtmlAsDoc(built.html, `${courseName} Rubrics`)
+        rubricsLink = doc.webViewLink
+        try {
+          const matched = matchHeadings(built.order, await readHeading2Ids(doc.id))
+          for (const [id, headingId] of matched) {
+            rubricInfo.get(Number(id))!.uri = `https://docs.google.com/document/d/${doc.id}/edit#heading=${headingId}`
+          }
+        } catch (err) {
+          unfinished.push({ missing: 'the links from the Sheet to each rubric', error: err })
+        }
+      }
+    }
+    progress?.(2, 4)
+    throwIfCancelled(cancel)
+
+    // 3. The settings Sheet, one tab per reviewed tab.
     const used = new Set<string>()
     const linkedCells: LinkedCell[] = []
     const tabs: SettingsTab[] = []
@@ -213,8 +245,12 @@ export async function handleComprehensiveBuild(
       const unchanged = proposedNames.get(reviewed.itemKeys.join('|')) === reviewed.name
       const headingText =
         members.length === 1 && unchanged ? members[0].source?.label ?? headingName(title) : headingName(reviewed.name.trim() || title)
-      const merged = mergeGroup(members, title, headingText, (m) =>
-        m.source?.quizId != null ? quizLinks.get(m.source.quizId) : undefined,
+      const merged = mergeGroup(
+        members,
+        title,
+        headingText,
+        (m) => (m.source?.quizId != null ? quizLinks.get(m.source.quizId) : undefined),
+        (m) => (m.source?.rubricId != null ? rubricInfo.get(m.source.rubricId) : undefined),
       )
       const index = tabs.length
       tabs.push(merged.tab)
@@ -227,10 +263,10 @@ export async function handleComprehensiveBuild(
       linkedCells,
     )
     const tabUrl = (index: number) => `https://docs.google.com/spreadsheets/d/${sheet.id}/edit#gid=${sheet.sheetIds[index]}`
-    progress?.(2, 3)
+    progress?.(3, 4)
     throwIfCancelled(cancel)
 
-    // 3. The content document, each settings-bearing item linked to its tab.
+    // 4. The content document, each settings-bearing item linked to its tab.
     const built = await buildContentHtml(
       ref,
       stored.contentIds ? new Set(stored.contentIds) : null,
@@ -255,7 +291,7 @@ export async function handleComprehensiveBuild(
     } catch (err) {
       unfinished.push({ missing: 'the dropdown menus on the Canvas tool names and icons (they stay plain red text)', error: err })
     }
-    progress?.(3, 3)
+    progress?.(4, 4)
 
     plans.delete(args.planId)
     await openInBrowser(content.webViewLink)
@@ -263,11 +299,19 @@ export async function handleComprehensiveBuild(
     return {
       ok: true,
       message:
-        `Made the content document, the settings Sheet${quizzesLink ? ' and the quiz questions document' : ''}, linked to each other.` +
+        `Made ${[
+          'the content document',
+          'the settings Sheet',
+          quizzesLink ? 'the quiz questions document' : '',
+          rubricsLink ? 'the rubrics document' : '',
+        ]
+          .filter(Boolean)
+          .join(', ')
+          .replace(/, ([^,]*)$/, ' and $1')}, linked to each other.` +
         shared +
         (stored.data.containsAccessCode ? ACCESS_CODE_WARNING : '') +
         finishingTouchNote(unfinished),
-      links: { content: content.webViewLink, settings: sheet.webViewLink, quizzes: quizzesLink },
+      links: { content: content.webViewLink, settings: sheet.webViewLink, quizzes: quizzesLink, rubrics: rubricsLink },
       tabCount: tabs.length,
     }
   } catch (err) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { differences, fingerprint, mergeGroup, plural, proposeName, proposePlan, headingName } from './comprehensivePlan'
+import { differences, fingerprint, mergeGroup, plural, proposeName, proposePlan, headingName, matchHeadings } from './comprehensivePlan'
 import type { SettingsTab } from './settingsExport'
 import { ASSIGNMENT_TEMPLATE, CLASSIC_QUIZ_TEMPLATE, COURSE_SETTINGS_TEMPLATE } from './settingsTemplates'
 import type { CellValue } from './settingsMapping'
@@ -159,5 +159,61 @@ describe('headingName', () => {
   it('drops the kind prefix', () => {
     expect(headingName('CQ - Module Quizzes')).toBe('Module Quizzes')
     expect(headingName('Course Settings')).toBe('Course Settings')
+  })
+})
+
+describe('matchHeadings', () => {
+  it('pairs by title even when the document has extra Heading 2s', () => {
+    const order = [
+      { id: '1', title: '1.09 Module Quiz' },
+      { id: '2', title: 'Final Exam' },
+    ]
+    const headings = [
+      { text: '1.09 Module Quiz', headingId: 'h.a' },
+      { text: 'Instructions', headingId: 'h.extra' },
+      { text: 'Final\u00a0Exam', headingId: 'h.b' },
+    ]
+    expect(Object.fromEntries(matchHeadings(order, headings))).toEqual({ '1': 'h.a', '2': 'h.b' })
+  })
+
+  it('keeps two quizzes with the same title apart', () => {
+    const order = [
+      { id: '1', title: 'Quiz' },
+      { id: '2', title: 'Quiz' },
+    ]
+    const headings = [
+      { text: 'Quiz', headingId: 'h.1' },
+      { text: 'Quiz', headingId: 'h.2' },
+    ]
+    expect(Object.fromEntries(matchHeadings(order, headings))).toEqual({ '1': 'h.1', '2': 'h.2' })
+  })
+})
+
+describe('mergeGroup rubric row', () => {
+  const row = ASSIGNMENT_TEMPLATE.rows.findIndex((r) => r.key === 'link_to_rubric')
+
+  it('links a lone item to its rubric heading', () => {
+    const { tab, linkedRows } = mergeGroup([asgn(1, '1.04 Bird Count', {})], 'A - 1.04 Bird Count', '1.04 Bird Count', undefined, () => ({
+      title: 'Bird Count Rubric',
+      uri: 'https://docs.google.com/document/d/r/edit#heading=h.r',
+    }))
+    expect(tab.values.get('link_to_rubric')).toBe('Bird Count Rubric')
+    expect(linkedRows).toEqual([
+      { row, text: 'Bird Count Rubric', links: [{ start: 0, end: 17, uri: 'https://docs.google.com/document/d/r/edit#heading=h.r' }] },
+    ])
+  })
+
+  it('lists each item’s rubric on a shared tab, linking only the rubric titles', () => {
+    const { tab, linkedRows } = mergeGroup([asgn(1, 'Lab 1', {}), asgn(2, 'Lab 2', {})], 'A - Labs', 'Labs', undefined, (m) =>
+      m.source?.assignmentId === 1 ? { title: 'Lab Rubric', uri: 'u' } : undefined,
+    )
+    expect(tab.values.get('link_to_rubric')).toBe('Lab 1: Lab Rubric\nLab 2: No rubric')
+    expect(linkedRows[0].links).toEqual([{ start: 7, end: 17, uri: 'u' }])
+  })
+
+  it('keeps the template placeholder when no item has a rubric', () => {
+    const { tab } = mergeGroup([asgn(1, 'A', {})], 'A - A', 'A')
+    expect(tab.values.has('link_to_rubric')).toBe(false)
+    expect(tab.template.rows[row].kind).toBe(ASSIGNMENT_TEMPLATE.rows[row].kind)
   })
 })

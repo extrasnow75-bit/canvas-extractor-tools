@@ -332,7 +332,13 @@ export async function buildRubricsHtml(
   selectedIds?: Set<string> | null,
   cancel?: CancelToken | null,
   progress?: ProgressReporter | null,
-): Promise<{ html: string; courseName: string; count: number } | null> {
+): Promise<{
+  html: string
+  courseName: string
+  count: number
+  /** Each rubric's id and title, in the order its Heading 2 appears in the document. */
+  order: Array<{ id: string; title: string }>
+} | null> {
   const course = await canvasGetOne<CanvasCourse>(`/courses/${ref.courseId}`, ref)
   const allList = await canvasGet<CanvasRubricFull>(`/courses/${ref.courseId}/rubrics`, ref)
   const list = selectedIds ? allList.filter((r) => selectedIds.has(String(r.id))) : allList
@@ -374,6 +380,7 @@ export async function buildRubricsHtml(
     html: htmlDocument(`${course.name} Rubrics`, parts, LANDSCAPE_PAGE),
     courseName: course.name,
     count: list.length,
+    order: list.map((r) => ({ id: String(r.id), title: r.title })),
   }
 }
 

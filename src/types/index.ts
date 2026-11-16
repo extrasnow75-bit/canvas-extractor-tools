@@ -231,5 +231,5 @@ export type ComprehensivePlanResult =
   | { ok: true; planId: string; courseName: string; items: PlanItem[]; tabs: PlanTab[]; near: NearMatch[] }
   | { ok: false; message: string; cancelled?: boolean }
 export type ComprehensiveBuildResult =
-  | { ok: true; message: string; links: { content: string; settings: string; quizzes?: string }; tabCount: number }
+  | { ok: true; message: string; links: { content: string; settings: string; quizzes?: string; rubrics?: string }; tabCount: number }
   | { ok: false; message: string; cancelled?: boolean }

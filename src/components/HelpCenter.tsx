@@ -427,15 +427,16 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
           <Section id="comprehensive" title="Comprehensive extraction (prototype)">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-2">
               <p className="text-sm text-gray-600">
-                Makes three Google files in one run, linked to each other: the quiz questions document, the settings
-                tables Sheet, and the course content document. In the content document, each “Link to settings tab” opens
-                that item’s tab. On each quiz tab, the Quiz Questions row links to that quiz’s heading in the questions
+                Makes four Google files in one run, linked to each other: the quiz questions document, the rubrics
+                document, the settings tables Sheet, and the course content document. In the content document, each “Link
+                to settings tab” opens that item’s tab. On the settings tabs, the Quiz Questions row links to the quiz’s
+                heading in the questions document, and the Link to Rubric row links to the rubric’s heading in the rubrics
                 document.
               </p>
               <p className="text-sm text-gray-600">
                 With <span className="font-bold">Combine items with identical settings</span> on, items whose settings all
                 match share one tab. A row that differs between the items on a tab, such as Points, lists each item’s value.
-                With the review option on, you can rename tabs, move items between them, and decide on near matches before
+                The options are under Advanced options. With the review option on, you can rename tabs, move items between them, and decide on near matches before
                 anything is made.
               </p>
               <p className="text-sm text-gray-600">

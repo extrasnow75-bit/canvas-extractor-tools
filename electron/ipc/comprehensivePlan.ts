@@ -251,6 +251,8 @@ export function mergeGroup(
   title: string,
   headingText: string,
   quizLink: (tab: SettingsTab) => string | undefined = () => undefined,
+  /** The item's rubric, as its title and the address of its heading in the rubrics document. */
+  rubricLink: (tab: SettingsTab) => { title: string; uri?: string } | undefined = () => undefined,
 ): MergedTab {
   const template = members[0].template
   const values = new Map<string, boolean | string>()
@@ -272,6 +274,30 @@ export function mergeGroup(
       values.set(row.key, text)
       if (links.length > 0) linkedRows.push({ row: ri, text, links })
       return { ...row, kind: 'text', options: undefined, link: undefined }
+    }
+
+    if (row.key === 'link_to_rubric') {
+      const rubrics = members.map((m) => rubricLink(m))
+      // No item on the tab has a rubric: the row keeps the template's placeholder.
+      if (rubrics.some((r) => r)) {
+        let text = ''
+        const links: Array<{ start: number; end: number; uri: string }> = []
+        members.forEach((m, i) => {
+          if (i > 0) text += '\n'
+          const r = rubrics[i]
+          // On a shared tab each line says whose rubric it is; a lone item needs no label.
+          if (members.length > 1) text += `${labelOf(m)}: `
+          if (!r) {
+            text += 'No rubric'
+            return
+          }
+          if (r.uri) links.push({ start: text.length, end: text.length + r.title.length, uri: r.uri })
+          text += r.title
+        })
+        values.set(row.key, text)
+        if (links.length > 0) linkedRows.push({ row: ri, text, links })
+        return { ...row, kind: 'text', options: undefined, link: undefined }
+      }
     }
 
     const vals = members.map((m) => cellValue(row, m.values))
@@ -305,4 +331,35 @@ export function mergeGroup(
     },
     linkedRows,
   }
+}
+
+/** Heading text as the Docs API returns it, made comparable with the title it came from. */
+function normalize(text: string): string {
+  return text.replace(/[\u00a0\u000b]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
+/**
+ * Pair each quiz (or rubric) with the Heading 2 that carries its title.
+ *
+ * Matched by title, in document order, rather than by counting headings: a quiz question or a
+ * rubric description can contain a heading of its own, and a count that is off by one must not
+ * cost every link in the Sheet. A title that cannot be found is simply left without a link.
+ */
+export function matchHeadings(
+  order: Array<{ id: string; title: string }>,
+  headings: Array<{ text: string; headingId: string }>,
+): Map<string, string> {
+  const out = new Map<string, string>()
+  let from = 0
+  for (const item of order) {
+    const want = normalize(item.title)
+    for (let i = from; i < headings.length; i++) {
+      if (normalize(headings[i].text) === want) {
+        out.set(item.id, headings[i].headingId)
+        from = i + 1
+        break
+      }
+    }
+  }
+  return out
 }

@@ -72,6 +72,8 @@ export interface SettingsSource {
   assignmentId?: number
   discussionId?: number
   quizId?: number
+  /** The rubric attached to the item's assignment, when it has one. */
+  rubricId?: number
 }
 
 export interface SettingsData {
@@ -384,7 +386,7 @@ export async function buildSettingsData(
           title: safeTabTitle(`A - ${item.label}`, usedTitles),
           heading: heading(ASSIGNMENT_TEMPLATE, item.label),
           values: mapAssignment(item.assignment, groups),
-          source: { key: item.key, label: item.label, kind: 'asgn', assignmentId: item.assignment.id },
+          source: { key: item.key, label: item.label, kind: 'asgn', assignmentId: item.assignment.id, rubricId: item.assignment.rubric_settings?.id },
         })
         break
 
@@ -394,7 +396,7 @@ export async function buildSettingsData(
           title: safeTabTitle(`D - ${item.label}`, usedTitles),
           heading: heading(DISCUSSION_TEMPLATE, item.label),
           values: mapDiscussion(item.discussion, groups),
-          source: { key: item.key, label: item.label, kind: 'disc', discussionId: item.discussion.id },
+          source: { key: item.key, label: item.label, kind: 'disc', discussionId: item.discussion.id, rubricId: item.discussion.assignment?.rubric_settings?.id },
         })
         break
 
@@ -412,6 +414,7 @@ export async function buildSettingsData(
             label: item.label,
             kind: 'newquiz',
             assignmentId: item.assignment?.id,
+            rubricId: item.assignment?.rubric_settings?.id,
             quizId: item.key.startsWith('newquiz-') ? Number(item.key.slice('newquiz-'.length)) : undefined,
           },
         })
