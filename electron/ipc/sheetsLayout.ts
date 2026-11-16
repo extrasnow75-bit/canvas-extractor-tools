@@ -223,6 +223,9 @@ export function rowLayout(row: TemplateRow, values: Map<string, CellValue>): Row
   if (isPlaceholder) {
     value.color = row.link ? PALETTE.link : PALETTE.placeholder
     if (row.link) layout.link = row.link
+  } else if (row.valueLink) {
+    value.color = PALETTE.link
+    layout.link = row.valueLink
   }
 
   return layout

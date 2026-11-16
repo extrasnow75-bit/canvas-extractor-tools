@@ -79,7 +79,7 @@ const NAMES = TOOL_OPTIONS.filter((o) => o.name !== 'Select Tool')
   .sort((a, b) => b.length - a.length)
 
 // The semicolon (or the black circle older extractions used), with whatever spaces the import left around it.
-const LINE_RE = new RegExp(`^(${NAMES.map((n) => n.replace(/[()]/g, '\\$&')).join('|')})\\s*[;⏺]\\s*Link to settings tab\\s*$`)
+const LINE_RE = new RegExp(`^(${NAMES.map((n) => n.replace(/[()]/g, '\\$&')).join('|')})\\s*[;⏺]\\s*Link to (?:.+ )?settings tab\\s*$`)
 
 const ICON_RE = new RegExp(`\\[(${ICON_NAMES.map((n) => n.replace(/[()]/g, '\\$&')).join('|')}) Icon\\]`, 'g')
 

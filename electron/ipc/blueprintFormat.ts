@@ -185,22 +185,34 @@ export type CanvasToolName =
   | 'File'
   | 'External Link'
 
+/** The colour of an ordinary web link (HTML5's default), for the comprehensive extraction's settings-tab links. */
+export const LINK_BLUE = '#0000EE'
+
 /**
  * Canvas tool line — Blueprint spec (Code.gs TOOL_MARKER/TOOL_SUFFIX): the tool name in
  * Arial 11pt bold red, then "; Link to settings tab" in the same red. A Page, a File and an
  * External Link have no settings tab, so their line is the name alone.
+ *
+ * The comprehensive extraction passes the address of the item's settings tab. The phrase then
+ * names the item — "Link to 1.09 Module Quiz settings tab" — and looks like an ordinary link:
+ * blue, underlined, not bold, so it reads as something to click rather than a template marker.
+ * The semicolon before it stays red.
  */
-export function toolLabel(label: CanvasToolName, settingsHref?: string): string {
+export function toolLabel(label: CanvasToolName, settingsLink?: { href: string; itemName: string }): string {
   const red = `font-family:${FONT};font-size:11pt;font-weight:bold;color:${RED};`
-  // The comprehensive extraction passes the address of the item's settings tab, and the phrase
-  // becomes a real link to it. The link keeps the line's red so the template still reads the same.
-  const phrase = settingsHref
-    ? `<a href="${escapeHtml(settingsHref)}" style="${red}"><span style="${red}">${SETTINGS_TAB_PHRASE}</span></a>`
-    : SETTINGS_TAB_PHRASE
+  const blue = `font-family:${FONT};font-size:11pt;font-weight:normal;color:${LINK_BLUE};text-decoration:underline;`
+  let tail = ''
+  if (TOOLS_WITH_SETTINGS_TAB.has(label)) {
+    tail = settingsLink
+      ? `<span style="${red}">; </span>` +
+        `<a href="${escapeHtml(settingsLink.href)}" style="${blue}"><span style="${blue}">` +
+        `Link to ${escapeHtml(settingsLink.itemName)} settings tab</span></a>`
+      : `<span style="${red}">; ${SETTINGS_TAB_PHRASE}</span>`
+  }
   return (
     `<p style="${NO_INDENT}margin-top:0;margin-bottom:0;">` +
     `<span style="${red}">${escapeHtml(label)}</span>` +
-    (TOOLS_WITH_SETTINGS_TAB.has(label) ? `<span style="${red}">; ${phrase}</span>` : '') +
+    tail +
     '</p>'
   )
 }

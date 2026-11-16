@@ -71,6 +71,67 @@ async function googleReady(): Promise<string | null> {
   return null
 }
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+interface HeadingLinks {
+  /** Item id → link: its heading when found, otherwise the document itself. */
+  links: Map<string, string>
+  /** How many went to their heading. */
+  matched: number
+  total: number
+  /** How many Heading 2s Google reported, for the summary when some were not found. */
+  headingCount: number
+}
+
+/**
+ * Links for each quiz (or rubric) in a document just uploaded: the address of its heading, read
+ * back from Google. Read up to three times, a moment apart, in case Google is still finishing the
+ * new document. Anything not found links to the document itself, so no cell is left without a link.
+ */
+async function headingLinks(docId: string, docUrl: string, order: Array<{ id: string; title: string }>): Promise<HeadingLinks> {
+  let matched = new Map<string, string>()
+  let headingCount = 0
+  let lastError: unknown = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await wait(1500 * attempt)
+    try {
+      const headings = await readHeading2Ids(docId)
+      headingCount = headings.length
+      matched = matchHeadings(order, headings)
+      lastError = null
+      if (matched.size === order.length) break
+    } catch (err) {
+      lastError = err
+    }
+  }
+  if (lastError && matched.size === 0) throw lastError
+  const links = new Map<string, string>()
+  for (const item of order) {
+    const headingId = matched.get(item.id)
+    links.set(item.id, headingId ? `https://docs.google.com/document/d/${docId}/edit#heading=${headingId}` : docUrl)
+  }
+  return { links, matched: matched.size, total: order.length, headingCount }
+}
+
+/** One sentence on where the Sheet's quiz and rubric links go. */
+function linkSummary(quizzes: HeadingLinks | null, rubrics: HeadingLinks | null): string {
+  const parts: string[] = []
+  const describe = (h: HeadingLinks, noun: string) =>
+    `${h.matched} of ${h.total} ${noun} link${h.total === 1 ? '' : 's'}`
+  if (quizzes) parts.push(describe(quizzes, 'quiz'))
+  if (rubrics) parts.push(describe(rubrics, 'rubric'))
+  if (parts.length === 0) return ''
+  const all = [quizzes, rubrics].every((h) => !h || h.matched === h.total)
+  if (all) return ` In the Sheet, ${parts.join(' and ')} go straight to their heading.`
+  const counts = [quizzes ? `${quizzes.headingCount} in the quiz document` : '', rubrics ? `${rubrics.headingCount} in the rubrics document` : '']
+    .filter(Boolean)
+    .join(', ')
+  return (
+    ` In the Sheet, ${parts.join(' and ')} go straight to their heading; the others open their document at the top` +
+    ` (Google reported ${counts} Heading 2s).`
+  )
+}
+
 /** The module items a content-picker selection names, as (type, content id) pairs. */
 async function selectedContent(ref: CourseRef, ids: Set<string>): Promise<Array<{ type: string; id: number }>> {
   const modules = await canvasGet<CanvasModule>(`/courses/${ref.courseId}/modules`, ref)
@@ -178,6 +239,8 @@ export async function handleComprehensiveBuild(
     const quizIds = stored.data.tabs.map((t) => t.source?.quizId).filter((id): id is number => id != null)
     const quizLinks = new Map<number, string>()
     let quizzesLink: string | undefined
+    let quizHeadings: HeadingLinks | null = null
+    let rubricHeadings: HeadingLinks | null = null
     if (quizIds.length > 0) {
       const built = await buildQuizzesHtml(ref, new Set(quizIds.map(String)), cancel, null)
       throwIfCancelled(cancel)
@@ -185,18 +248,11 @@ export async function handleComprehensiveBuild(
         const doc = await uploadHtmlAsDoc(built.html, `${courseName} Quiz Questions`)
         quizzesLink = doc.webViewLink
         try {
-          const matched = matchHeadings(built.order, await readHeading2Ids(doc.id))
-          for (const [id, headingId] of matched) {
-            quizLinks.set(Number(id), `https://docs.google.com/document/d/${doc.id}/edit#heading=${headingId}`)
-          }
-          if (matched.size < built.order.length) {
-            unfinished.push({
-              missing: `the links to ${built.order.length - matched.size} quiz${built.order.length - matched.size === 1 ? '' : 'zes'} whose heading could not be found`,
-              error: null,
-            })
-          }
+          quizHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
+          for (const [id, url] of quizHeadings.links) quizLinks.set(Number(id), url)
         } catch (err) {
-          unfinished.push({ missing: 'the links from the Sheet to each quiz’s questions', error: err })
+          for (const q of built.order) quizLinks.set(Number(q.id), doc.webViewLink)
+          unfinished.push({ missing: 'the links from the Sheet to each quiz’s heading (they open the quiz document instead)', error: err })
         }
       }
     }
@@ -218,12 +274,11 @@ export async function handleComprehensiveBuild(
         const doc = await uploadHtmlAsDoc(built.html, `${courseName} Rubrics`)
         rubricsLink = doc.webViewLink
         try {
-          const matched = matchHeadings(built.order, await readHeading2Ids(doc.id))
-          for (const [id, headingId] of matched) {
-            rubricInfo.get(Number(id))!.uri = `https://docs.google.com/document/d/${doc.id}/edit#heading=${headingId}`
-          }
+          rubricHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
+          for (const [id, url] of rubricHeadings.links) rubricInfo.get(Number(id))!.uri = url
         } catch (err) {
-          unfinished.push({ missing: 'the links from the Sheet to each rubric', error: err })
+          for (const r of built.order) rubricInfo.get(Number(r.id))!.uri = doc.webViewLink
+          unfinished.push({ missing: 'the links from the Sheet to each rubric’s heading (they open the rubrics document instead)', error: err })
         }
       }
     }
@@ -280,7 +335,7 @@ export async function handleComprehensiveBuild(
         return index === undefined ? undefined : tabUrl(index)
       },
     )
-    const content = await uploadHtmlAsDoc(built.html, `${courseName} — Course Content Extraction`)
+    const content = await uploadHtmlAsDoc(built.html, `${courseName} — Comprehensive Course Content Extraction`)
     try {
       await applyDueHeaderBorders(content.id)
     } catch (err) {
@@ -309,6 +364,7 @@ export async function handleComprehensiveBuild(
           .join(', ')
           .replace(/, ([^,]*)$/, ' and $1')}, linked to each other.` +
         shared +
+        linkSummary(quizHeadings, rubricHeadings) +
         (stored.data.containsAccessCode ? ACCESS_CODE_WARNING : '') +
         finishingTouchNote(unfinished),
       links: { content: content.webViewLink, settings: sheet.webViewLink, quizzes: quizzesLink, rubrics: rubricsLink },

@@ -78,6 +78,11 @@ export interface TemplateRow {
    * only while the cell still shows that placeholder; an extracted value is not a link.
    */
   link?: string
+  /**
+   * A link for an extracted value — the comprehensive extraction's Quiz Questions and Link to
+   * Rubric cells. Applied the same way as `link`, as a cell-level link in the formatting pass.
+   */
+  valueLink?: string
 }
 
 export interface SettingsTemplate {

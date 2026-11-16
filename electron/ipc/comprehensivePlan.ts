@@ -258,6 +258,15 @@ export function mergeGroup(
   const values = new Map<string, boolean | string>()
   const linkedRows: MergedTab['linkedRows'] = []
 
+  // A cell whose whole text is one link takes a cell-level link, the way the template's own
+  // "Template Rubrics" link is made. Only a cell with several links needs rich-text runs.
+  const withLinks = (row: TemplateRow, ri: number, text: string, links: Array<{ start: number; end: number; uri: string }>): TemplateRow => {
+    const plain: TemplateRow = { ...row, kind: 'text', options: undefined, link: undefined }
+    if (links.length === 1 && links[0].start === 0 && links[0].end === text.length) return { ...plain, valueLink: links[0].uri }
+    if (links.length > 0) linkedRows.push({ row: ri, text, links })
+    return plain
+  }
+
   const rows = template.rows.map((row, ri): TemplateRow => {
     if (row.kind === 'note') return row
 
@@ -272,8 +281,7 @@ export function mergeGroup(
         text += label
       })
       values.set(row.key, text)
-      if (links.length > 0) linkedRows.push({ row: ri, text, links })
-      return { ...row, kind: 'text', options: undefined, link: undefined }
+      return withLinks(row, ri, text, links)
     }
 
     if (row.key === 'link_to_rubric') {
@@ -295,8 +303,7 @@ export function mergeGroup(
           text += r.title
         })
         values.set(row.key, text)
-        if (links.length > 0) linkedRows.push({ row: ri, text, links })
-        return { ...row, kind: 'text', options: undefined, link: undefined }
+        return withLinks(row, ri, text, links)
       }
     }
 

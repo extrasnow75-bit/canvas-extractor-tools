@@ -198,9 +198,9 @@ describe('mergeGroup rubric row', () => {
       uri: 'https://docs.google.com/document/d/r/edit#heading=h.r',
     }))
     expect(tab.values.get('link_to_rubric')).toBe('Bird Count Rubric')
-    expect(linkedRows).toEqual([
-      { row, text: 'Bird Count Rubric', links: [{ start: 0, end: 17, uri: 'https://docs.google.com/document/d/r/edit#heading=h.r' }] },
-    ])
+    // One link over the whole cell: a cell-level link, not rich text.
+    expect(linkedRows).toEqual([])
+    expect(tab.template.rows[row].valueLink).toBe('https://docs.google.com/document/d/r/edit#heading=h.r')
   })
 
   it('lists each item’s rubric on a shared tab, linking only the rubric titles', () => {

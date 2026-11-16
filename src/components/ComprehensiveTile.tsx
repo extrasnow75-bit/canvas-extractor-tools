@@ -18,19 +18,22 @@ interface Props {
 
 const TOOL_ID = 'comprehensive'
 
-/** Three overlapping files in the content, quiz and settings tiles' colours. */
+/** Four overlapping files in the content, quiz, rubric and settings tiles' colours. */
 export const ComprehensiveIcon = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <rect x="1.5" y="2.5" width="10" height="13" rx="1.6" fill="#EA4335" stroke="#202124" strokeWidth="1.1" />
-    <line x1="3.6" y1="6" x2="9.4" y2="6" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" />
-    <line x1="3.6" y1="8.5" x2="8" y2="8.5" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" />
-    <rect x="7" y="5.5" width="10" height="13" rx="1.6" fill="#FBBC05" stroke="#202124" strokeWidth="1.1" />
-    <line x1="9.1" y1="9" x2="14.9" y2="9" stroke="#202124" strokeWidth="1.1" strokeLinecap="round" />
-    <line x1="9.1" y1="11.5" x2="13" y2="11.5" stroke="#202124" strokeWidth="1.1" strokeLinecap="round" />
-    <rect x="12.5" y="8.5" width="10" height="13" rx="1.6" fill="#34A853" stroke="#202124" strokeWidth="1.1" />
-    <line x1="12.5" y1="12.6" x2="22.5" y2="12.6" stroke="#ffffff" strokeWidth="1" />
-    <line x1="12.5" y1="16.6" x2="22.5" y2="16.6" stroke="#ffffff" strokeWidth="1" />
-    <line x1="16.6" y1="8.5" x2="16.6" y2="21.5" stroke="#ffffff" strokeWidth="1" />
+  <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <rect x="0.8" y="1" width="8.6" height="11.6" rx="1.4" fill="#EA4335" stroke="#202124" strokeWidth="1" />
+    <line x1="2.6" y1="4.2" x2="7.6" y2="4.2" stroke="#ffffff" strokeWidth="1" strokeLinecap="round" />
+    <line x1="2.6" y1="6.4" x2="6.4" y2="6.4" stroke="#ffffff" strokeWidth="1" strokeLinecap="round" />
+    <rect x="4.9" y="4" width="8.6" height="11.6" rx="1.4" fill="#FBBC05" stroke="#202124" strokeWidth="1" />
+    <line x1="6.7" y1="7.2" x2="11.7" y2="7.2" stroke="#202124" strokeWidth="1" strokeLinecap="round" />
+    <line x1="6.7" y1="9.4" x2="10.5" y2="9.4" stroke="#202124" strokeWidth="1" strokeLinecap="round" />
+    <rect x="9" y="7" width="8.6" height="11.6" rx="1.4" fill="#4285F4" stroke="#202124" strokeWidth="1" />
+    <line x1="10.8" y1="10.2" x2="15.8" y2="10.2" stroke="#ffffff" strokeWidth="1" strokeLinecap="round" />
+    <line x1="10.8" y1="12.4" x2="14.6" y2="12.4" stroke="#ffffff" strokeWidth="1" strokeLinecap="round" />
+    <rect x="13.1" y="10" width="8.6" height="11.6" rx="1.4" fill="#34A853" stroke="#202124" strokeWidth="1" />
+    <line x1="13.1" y1="13.8" x2="21.7" y2="13.8" stroke="#ffffff" strokeWidth="0.9" />
+    <line x1="13.1" y1="17.6" x2="21.7" y2="17.6" stroke="#ffffff" strokeWidth="0.9" />
+    <line x1="16.9" y1="10" x2="16.9" y2="21.6" stroke="#ffffff" strokeWidth="0.9" />
   </svg>
 )
 
@@ -742,7 +745,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
               {links && (
                 <ul className="mt-2.5 space-y-1.5">
                   {[
-                    { name: 'Course content (Google Doc)', url: links.content, color: '#EA4335' },
+                    { name: 'Comprehensive course content (Google Doc)', url: links.content, color: '#EA4335' },
                     { name: 'Settings tables (Google Sheet)', url: links.settings, color: '#34A853' },
                     ...(links.quizzes ? [{ name: 'Quiz questions (Google Doc)', url: links.quizzes, color: '#FBBC05' }] : []),
                     ...(links.rubrics ? [{ name: 'Rubrics (Google Doc)', url: links.rubrics, color: '#4285F4' }] : []),

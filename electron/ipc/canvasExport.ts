@@ -240,8 +240,10 @@ async function renderModuleItem(
   files: FileNameCache,
   settingsLink?: SettingsLinkLookup,
 ): Promise<RenderedItem> {
-  const linkFor = (type: 'Assignment' | 'Discussion' | 'Quiz') =>
-    settingsLink && item.content_id != null ? settingsLink(type, Number(item.content_id)) : undefined
+  const linkFor = (type: 'Assignment' | 'Discussion' | 'Quiz', itemName: string) => {
+    const href = settingsLink && item.content_id != null ? settingsLink(type, Number(item.content_id)) : undefined
+    return href ? { href, itemName } : undefined
+  }
   switch (item.type) {
     case 'Page': {
       const page = await canvasGetOne<CanvasPage>(
@@ -264,7 +266,7 @@ async function renderModuleItem(
       return {
         parts: [
           itemTitle(asgn.name),
-          toolLabel(assignmentToolName(asgn), linkFor('Assignment')),
+          toolLabel(assignmentToolName(asgn), linkFor('Assignment', asgn.name)),
           await formatBody(asgn.description, ref, files),
         ],
       }
@@ -277,7 +279,7 @@ async function renderModuleItem(
       return {
         parts: [
           itemTitle(disc.title),
-          toolLabel('Discussion', linkFor('Discussion')),
+          toolLabel('Discussion', linkFor('Discussion', disc.title)),
           await formatBody(disc.message, ref, files),
         ],
       }
@@ -293,7 +295,7 @@ async function renderModuleItem(
       return {
         parts: [
           itemTitle(quiz.title),
-          toolLabel('Quiz (Classic)', linkFor('Quiz')),
+          toolLabel('Quiz (Classic)', linkFor('Quiz', quiz.title)),
           await formatBody(quiz.description, ref, files),
         ],
       }
