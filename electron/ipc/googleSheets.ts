@@ -3,6 +3,7 @@ import { googleApiMessage, googleFetch } from './googleMessages'
 import { SettingsData } from './settingsExport'
 import {
   cellValue,
+  formulaLink,
   hyperlinkFormula,
   infoTabRows,
   INFO_TAB_TITLE,
@@ -178,8 +179,9 @@ export async function createSettingsSpreadsheet(
   const formulas: Array<{ range: string; values: string[][] }> = []
   for (const tab of data.tabs) {
     tab.template.rows.forEach((row, ri) => {
-      if (!row.valueLink) return
-      const formula = hyperlinkFormula(row.valueLink, String(cellValue(row, tab.values)))
+      const link = formulaLink(row, tab.values)
+      if (!link) return
+      const formula = hyperlinkFormula(link, String(cellValue(row, tab.values)))
       if (formula) formulas.push({ range: valueCellA1(tab.title, ri), values: [[formula]] })
     })
   }

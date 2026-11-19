@@ -224,7 +224,12 @@ export function rowLayout(row: TemplateRow, values: Map<string, CellValue>): Row
   const isPlaceholder = row.kind === 'text' && !row.fixed && !values.has(row.key)
   if (isPlaceholder) {
     value.color = row.link ? PALETTE.link : PALETTE.placeholder
-    if (row.link) layout.link = row.link
+    if (row.link) {
+      // The address goes in a HYPERLINK formula (see formulaLink): Sheets drops a cell-level link
+      // here once the value is written, leaving blue text that goes nowhere.
+      layout.link = row.link
+      value.underline = true
+    }
   } else if (row.valueLink) {
     // Styled as a link here; the link itself is written as a HYPERLINK formula after the values
     // (see hyperlinkFormula), because Sheets drops a cell-level link to a Docs heading.
@@ -320,7 +325,7 @@ export function sheetsFormatRequests(
     {
       updateCells: {
         range: block,
-        rows: layouts.map((l) => ({ values: [apiCell(l.label), apiCell(l.value, l.link)] })),
+        rows: layouts.map((l) => ({ values: [apiCell(l.label), apiCell(l.value)] })),
         fields:
           'userEnteredFormat(backgroundColor,horizontalAlignment,verticalAlignment,wrapStrategy,textFormat)',
       },
@@ -368,7 +373,7 @@ export function withoutHeading(uri: string): string {
 }
 
 /** Only addresses this app builds itself: a Google Doc, optionally at a heading. */
-const SAFE_DOC_LINK = /^https:\/\/docs\.google\.com\/document\/d\/[A-Za-z0-9_-]+\/edit(\?[A-Za-z0-9_.=&-]*)?(#heading=[A-Za-z0-9_.-]+)?$/
+const SAFE_DOC_LINK = /^https:\/\/docs\.google\.com\/document\/(u\/\d+\/)?d\/[A-Za-z0-9_-]+\/(edit|copy)(\?[A-Za-z0-9_.=&-]*)?(#heading=[A-Za-z0-9_.-]+)?$/
 
 /**
  * The formula for a value cell that links to a Google Doc heading: =HYPERLINK("address", "text").
@@ -381,6 +386,11 @@ const SAFE_DOC_LINK = /^https:\/\/docs\.google\.com\/document\/d\/[A-Za-z0-9_-]+
 export function hyperlinkFormula(uri: string, text: string): string | null {
   if (!SAFE_DOC_LINK.test(uri)) return null
   return `=HYPERLINK("${uri}", "${text.replace(/"/g, '""')}")`
+}
+
+/** The address a value cell links to, written as a HYPERLINK formula: an extracted link, or the template's while its placeholder shows. */
+export function formulaLink(row: TemplateRow, values: Map<string, CellValue>): string | undefined {
+  return row.valueLink ?? rowLayout(row, values).link
 }
 
 /** A1 address of one value cell (column B) on a tab: template row `row` sits on sheet row row + 2. */

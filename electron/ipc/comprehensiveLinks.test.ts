@@ -102,3 +102,20 @@ describe('infoTabRows', () => {
     expect(rows[4].values[1].userEnteredFormat.textFormat.link?.uri).toBe('https://docs.google.com/document/d/r/edit')
   })
 })
+
+describe('template placeholder links', () => {
+  it('writes the template link as a HYPERLINK formula, not a cell-level link', async () => {
+    const { ASSIGNMENT_TEMPLATE, CLASSIC_QUIZ_TEMPLATE } = await import('./settingsTemplates')
+    const { formulaLink } = await import('./sheetsLayout')
+    const rubric = ASSIGNMENT_TEMPLATE.rows.find((r) => r.key === 'link_to_rubric')!
+    const quiz = CLASSIC_QUIZ_TEMPLATE.rows.find((r) => r.key === 'quiz_questions')!
+    for (const row of [rubric, quiz]) {
+      const link = formulaLink(row, new Map())!
+      expect(link).toBe(row.link)
+      expect(hyperlinkFormula(link, String(row.default))).toBe(`=HYPERLINK("${row.link}", "${row.default}")`)
+      expect(rowLayout(row, new Map()).value.underline).toBe(true)
+    }
+    // Once a value is extracted, the template link goes away.
+    expect(formulaLink(rubric, new Map([['link_to_rubric', 'Essay rubric']]))).toBeUndefined()
+  })
+})
