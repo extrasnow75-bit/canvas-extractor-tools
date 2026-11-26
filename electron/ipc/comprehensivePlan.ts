@@ -13,6 +13,7 @@
 import type { SettingsTab } from './settingsExport'
 import { heading, safeTabTitle } from './settingsExport'
 import { cellValue } from './sheetsLayout'
+import { prefixFor, TAB_NAME_LIMIT, withoutPrefix } from '../../shared/linkedTabs'
 import type { TemplateRow } from './settingsTemplates'
 
 /**
@@ -29,49 +30,23 @@ export const PER_ITEM_KEYS: ReadonlySet<string> = new Set([
   'reply_finalized',
 ])
 
-/**
- * The type as it reads after a tab name, added only when two tabs would otherwise share a name:
- * "Course Questions" and "Course Questions (Discussion)". Keep in step with KIND_WORD in
- * src/components/comprehensiveReview.ts.
- */
-export const KIND_WORD: Readonly<Record<string, string>> = {
-  Assignment: 'Assignment',
-  Discussion: 'Discussion',
-  'Classic Quiz': 'Quiz',
-  'New Quiz': 'New Quiz',
-}
+export { KIND_COLOR, TAB_NAME_LIMIT } from '../../shared/linkedTabs'
 
 /**
- * Each type's tab colour at the bottom of the Sheet, as six hex digits: course settings black,
- * assignments red, discussions blue and quizzes the yellow of the quiz tool's icon.
- */
-export const KIND_COLOR: Readonly<Record<string, string>> = {
-  'Course Settings': '000000',
-  Assignment: 'EA4335',
-  Discussion: '4285F4',
-  'Classic Quiz': 'FBBC05',
-  'New Quiz': 'FBBC05',
-}
-
-/**
- * A tab name not yet in `used`. A name already taken gets its type added ("Course Questions
- * (Discussion)"); only if that is taken too does it fall back to a number. Records the result.
+ * A tab name (without its type letters) that no other tab of the same type has. The letters keep
+ * an assignment and a discussion with the same name apart; two of the same type are numbered.
+ * Records the Sheet name, letters included, in `used`.
  */
 export function uniqueTabName(kind: string, name: string, used: Set<string>): string {
-  const trimmed = name.replace(/\s+/g, ' ').trim()
-  const word = KIND_WORD[kind]
-  if (word && used.has(trimmed.slice(0, TAB_NAME_LIMIT).trim().toLowerCase())) {
-    const suffix = ` (${word})`
-    return safeTabTitle(`${trimmed.slice(0, TAB_NAME_LIMIT - suffix.length).trim()}${suffix}`, used, TAB_NAME_LIMIT)
-  }
-  return safeTabTitle(trimmed, used, TAB_NAME_LIMIT)
+  const base = name.replace(/\s+/g, ' ').trim()
+  const prefix = prefixFor(kind).toLowerCase()
+  // safeTabTitle cleans the name, cuts it to length and numbers it against the names this type
+  // already has; the letters are added back when the name is recorded.
+  const scoped = new Set([...used].filter((u) => u.startsWith(prefix)).map((u) => u.slice(prefix.length)))
+  const title = safeTabTitle(base, scoped, TAB_NAME_LIMIT)
+  used.add(`${prefix}${title.toLowerCase()}`)
+  return title
 }
-
-/**
- * Tab-name length for the comprehensive extraction. It makes Google Sheets only, so it is not held
- * to Excel's 31 characters the way the Settings tables tool is.
- */
-export const TAB_NAME_LIMIT = 60
 
 /** How many settings may differ before an item stops counting as a near match. */
 export const NEAR_MATCH_LIMIT = 2
@@ -270,9 +245,9 @@ export interface MergedTab {
   linkedRows: Array<{ row: number; text: string; links: Array<{ start: number; end: number; uri: string }> }>
 }
 
-/** A tab name without the type added to tell it from a same-named tab, for the A1 heading. */
+/** A tab name without its type letters, for the A1 heading. */
 export function headingName(tabName: string): string {
-  return tabName.replace(/ \((Assignment|Discussion|Quiz|New Quiz)\)$/, '')
+  return withoutPrefix(tabName)
 }
 
 /**

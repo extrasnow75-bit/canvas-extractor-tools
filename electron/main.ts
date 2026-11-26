@@ -437,6 +437,10 @@ ipcMain.handle(
       options?: { pageBreaks?: boolean; toolLabels?: boolean }
     },
   ) => {
+    // The same check every other Canvas call makes: the token goes to no site the person has not
+    // approved. This route was missing it, so a pasted look-alike address could receive the token.
+    const denied = await denyUnapprovedHost(e, args.courseUrl)
+    if (denied) return denied
     const parsed = parseCourseUrl(args.courseUrl)
     if (!parsed) return { ok: false, message: 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345' }
     // Checked before any Canvas work. The upload is the last step, so without this a person who

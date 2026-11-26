@@ -10,13 +10,27 @@
 
 export const WHOLE_COURSE = 'Linked extraction · whole course'
 
+/** What a file holds, in the plural and singular: { plural: 'rubrics', singular: 'rubric' }. */
+export interface ScopeNoun {
+  plural: string
+  singular: string
+}
+
+export const ITEMS: ScopeNoun = { plural: 'items', singular: 'item' }
+export const QUIZZES: ScopeNoun = { plural: 'quizzes', singular: 'quiz' }
+export const RUBRICS: ScopeNoun = { plural: 'rubrics', singular: 'rubric' }
+export const SETTINGS_TABLES: ScopeNoun = { plural: 'settings tables', singular: 'settings table' }
+
 /**
- * The line for one file. `noun` is plural ("items", "quizzes", "rubrics", "settings tables").
- * Partial only when `partial` is set and the file holds fewer than the course total.
+ * The line for one file. Partial only when `partial` is set and the file holds fewer than the
+ * course total. `file` is what the reader calls the file: "document", or "Sheet" for the Sheet.
  */
-export function scopeLine(noun: string, shown: number, total: number, partial: boolean): string {
+export function scopeLine(noun: ScopeNoun, shown: number, total: number, partial: boolean, file = 'document'): string {
   if (!partial || shown >= total) return WHOLE_COURSE
-  return `Linked extraction · selected ${noun} only (${shown} of ${total}). This file does not include everything in the course.`
+  return (
+    `Linked extraction · selected ${noun.plural} only (${shown} of ${total}). ` +
+    `This ${file} does not include every ${noun.singular} in the course.`
+  )
 }
 
 /** Whether a scope line describes a partial file. */

@@ -410,6 +410,8 @@ export interface ExtractionInfo {
   scope?: string
   /** For a partial linked extraction, the item titles the Sheet covers, one per line. */
   included?: string[]
+  /** What the letters in front of the tab names mean. */
+  prefixKey?: string
 }
 
 export const INFO_TAB_TITLE = 'Extraction Info'
@@ -443,6 +445,7 @@ export function infoTabRows(info: ExtractionInfo): unknown[] {
     pair('Extracted', info.when),
     ...(info.scope ? [{ values: [text('Scope', { bold: true }), text(info.scope, { bold: true })] }] : []),
     ...(info.included && info.included.length > 0 ? [pair('Includes', info.included.join('\n'))] : []),
+    ...(info.prefixKey ? [pair('Tab letters', info.prefixKey)] : []),
     ...(info.files ?? []).map((f) => pair(f.label, f.name, f.url)),
   ]
 }

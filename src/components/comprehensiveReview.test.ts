@@ -39,7 +39,7 @@ describe('moveItem', () => {
   it('names a second new tab so it does not clash with the first', () => {
     const first = moveItem(tabs, 'q1', 'new', items, 'n1').tabs
     const { tabs: next } = moveItem(first, 'q2', 'new', items, 'n2')
-    expect(next.find((t) => t.id === 'n2')?.name).toBe('New tab (Quiz)')
+    expect(next.find((t) => t.id === 'n2')?.name).toBe('New tab (2)')
   })
 
   it('refuses to put an item in a tab of another kind', () => {
@@ -50,7 +50,11 @@ describe('moveItem', () => {
 describe('renameProblem', () => {
   it('blocks an empty or duplicate name', () => {
     expect(renameProblem({ ...tabs[0], name: '  ' }, tabs)?.blocking).toBe(true)
-    expect(renameProblem({ ...tabs[0], name: 'ESSAY' }, tabs)?.blocking).toBe(true)
+    expect(renameProblem({ ...tabs[0], name: 'MODULE 8 QUIZ' }, tabs)?.blocking).toBe(true)
+  })
+
+  it('lets tabs of different types share a name, since the Sheet puts their letters in front', () => {
+    expect(renameProblem({ ...tabs[0], name: 'Essay' }, tabs)).toBeNull()
   })
 
   it('warns, without blocking, about a long name or refused characters', () => {
@@ -70,12 +74,11 @@ describe('freeName', () => {
     expect(freeName('Discussion', 'Introductions', taken)).toBe('Introductions')
   })
 
-  it('adds the type to a name already taken', () => {
-    expect(freeName('Discussion', 'Course Questions', taken)).toBe('Course Questions (Discussion)')
+  it('keeps a name only another type has', () => {
+    expect(freeName('Discussion', 'Course Questions', taken)).toBe('Course Questions')
   })
 
-  it('numbers it when the typed name is taken too', () => {
-    const more = [...taken, { id: 'b', kind: 'Discussion', name: 'Course Questions (Discussion)', itemKeys: ['y'] }]
-    expect(freeName('Discussion', 'Course Questions', more)).toBe('Course Questions (Discussion) 2')
+  it('numbers a name this type already has', () => {
+    expect(freeName('Assignment', 'Course Questions', taken)).toBe('Course Questions (2)')
   })
 })

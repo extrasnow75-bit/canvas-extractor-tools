@@ -1,5 +1,5 @@
 # All-tools test build: makes a Windows installer from the all-tools branch (the public release code
-# plus the comprehensive extraction, Markdown file extraction and Full course export tools) and
+# plus the linked extraction, Markdown file extraction and Full course export tools) and
 # attaches it to a private pre-release (tag all-<run number>) in this repository. It does not publish
 # a public release. The newest five all-tools pre-releases are kept; the release-test builds (rc-*)
 # are left alone.
@@ -68,7 +68,7 @@ jobs:
             --prerelease \
             --target "${{ github.sha }}" \
             --title "All-tools test build ${{ github.run_number }} (1.2.1-all.${{ github.run_number }})" \
-            --notes "Test build of commit ${{ github.sha }} on all-tools: the 1.2.0 code plus the comprehensive extraction, Markdown file extraction and Full course export tools. Not a release."
+            --notes "Test build of commit ${{ github.sha }} on all-tools: the 1.2.0 code plus the Linked extraction, Markdown file extraction and Full course export tools. Not a release."
           # Keep the newest five test pre-releases; delete older ones and their tags.
           gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("all-"))] | .[5:] | .[].tagName' \
             | while read -r old; do gh release delete "$old" --cleanup-tag --yes; done

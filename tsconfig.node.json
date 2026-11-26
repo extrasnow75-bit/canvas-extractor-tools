@@ -8,5 +8,5 @@
     "outDir": "dist-electron",
     "skipLibCheck": true
   },
-  "include": ["electron"]
+  "include": ["electron", "shared"]
 }

@@ -384,6 +384,17 @@ async function hasSyllabus(ref: CourseRef): Promise<boolean> {
 }
 
 export async function listContentItems(ref: CourseRef): Promise<PickerItem[]> {
+  return (await readContentList(ref)).picker
+}
+
+/**
+ * The content picker's list, together with the module items and loose items behind it. The
+ * linked extraction needs both: the list to count what was left out, the items to match each
+ * chosen one to its settings.
+ */
+export async function readContentList(
+  ref: CourseRef,
+): Promise<{ picker: PickerItem[]; moduleItems: CanvasModuleItem[]; loose: CanvasModuleItem[] }> {
   const modules = await canvasGet<CanvasModule>(`/courses/${ref.courseId}/modules`, ref)
 
   // Bounded concurrency rather than a serial loop: the user is watching a spinner while this
@@ -409,10 +420,11 @@ export async function listContentItems(ref: CourseRef): Promise<PickerItem[]> {
     }
   })
   // Last: published content that no module holds, offered but never part of "Extract all".
-  for (const item of await fetchLooseItems(ref, perModule.flat())) {
+  const loose = await fetchLooseItems(ref, perModule.flat())
+  for (const item of loose) {
     out.push({ id: itemKey(item), label: `${item.title} (${LOOSE_KINDS[item.type] ?? item.type})`, group: LOOSE_GROUP })
   }
-  return out
+  return { picker: out, moduleItems: perModule.flat(), loose }
 }
 
 /**

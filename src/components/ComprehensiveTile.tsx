@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Circle, Download, ExternalLink, Loader2, Square } from 'lucide-react'
+import { AlertCircle, Check, CheckCircle2, ChevronDown, ChevronRight, Circle, Download, ExternalLink, Loader2, MinusCircle, Square } from 'lucide-react'
 import { ErrorText } from './ErrorText'
 import { ModuleSelectRow } from './ModuleSelectRow'
 import { LOOSE_GROUP } from './pickerGroups'
 import { withGroup } from './pickerSelection'
 import { renameProblem, moveItem, TAB_TITLE_LIMIT, type ReviewTab } from './comprehensiveReview'
 import type { NearMatch, PickerItem, PlanItem } from '../types'
+import { prefixFor } from '../../shared/linkedTabs'
 
 type Phase = 'idle' | 'planning' | 'review' | 'building' | 'success' | 'error' | 'cancelled'
 
@@ -38,11 +39,28 @@ export const ComprehensiveIcon = () => (
 )
 
 const STEPS = [
-  { title: 'Quiz questions doc', detail: 'Each quiz heading is recorded so the Sheet can link to it.' },
-  { title: 'Rubrics doc', detail: 'Each rubric heading is recorded so the Sheet can link to it.' },
-  { title: 'Settings Sheet', detail: 'Tabs link to their quiz questions and rubrics.' },
-  { title: 'Content doc', detail: 'Each “Link to settings tab” points at its tab.' },
-]
+  { file: 'quizzes', title: 'Quiz questions doc', detail: 'Each quiz heading is recorded so the Sheet can link to it.', skipped: 'Skipped: no classic quizzes in this extraction.' },
+  { file: 'rubrics', title: 'Rubrics doc', detail: 'Each rubric heading is recorded so the Sheet can link to it.', skipped: 'Skipped: no rubrics in this extraction.' },
+  { file: 'settings', title: 'Settings tables Sheet', detail: 'Tabs link to their quiz questions and rubrics.', skipped: '' },
+  { file: 'content', title: 'Content doc', detail: 'Each “Link to settings tab” points at its tab.', skipped: '' },
+] as const
+
+/** "1 tab", "2 tabs". */
+function count(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`
+}
+
+type Links = { content: string; settings: string; quizzes?: string; rubrics?: string }
+
+/** The files a finished run made, each with its colour, for the result and the last-run line. */
+function fileList(links: Links) {
+  return [
+    { name: 'Course content (Google Doc)', short: 'Content', url: links.content, color: '#EA4335' },
+    { name: 'Settings tables (Google Sheet)', short: 'Settings tables', url: links.settings, color: '#34A853' },
+    ...(links.quizzes ? [{ name: 'Quiz questions (Google Doc)', short: 'Quiz questions', url: links.quizzes, color: '#FBBC05' }] : []),
+    ...(links.rubrics ? [{ name: 'Rubrics (Google Doc)', short: 'Rubrics', url: links.rubrics, color: '#4285F4' }] : []),
+  ]
+}
 
 const KIND_LABEL: Record<string, string> = {
   'Course Settings': 'Course',
@@ -82,8 +100,18 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   const [mode, setMode] = useState<TabMode>(loadMode)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [edited, setEdited] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(false)
   const [message, setMessage] = useState('')
-  const [links, setLinks] = useState<{ content: string; settings: string; quizzes?: string; rubrics?: string } | null>(null)
+  const [links, setLinks] = useState<Links | null>(null)
+  // The files the last finished run made, kept after Run again or a course change so they can
+  // still be opened.
+  const [lastRun, setLastRun] = useState<{ courseName: string; links: Links } | null>(null)
+  const [courseName, setCourseName] = useState('')
+  const [files, setFiles] = useState<{ quizzes: boolean; rubrics: boolean }>({ quizzes: true, rubrics: true })
+  // What the item list's status line says to screen readers: loading, an error, or a reload.
+  const [listStatus, setListStatus] = useState('')
+  // A control to move focus to once the screen has redrawn, after the one that had it went away.
+  const [focusNext, setFocusNext] = useState<string | null>(null)
 
   const [jobId, setJobId] = useState<string | null>(null)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -109,6 +137,18 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
 
   const reviewRef = useRef<HTMLDivElement>(null)
   const resultRef = useRef<HTMLDivElement>(null)
+  const startRef = useRef<HTMLButtonElement>(null)
+  const caretRef = useRef<HTMLButtonElement>(null)
+  const advancedRef = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    if (!focusNext) return
+    if (focusNext === 'start') startRef.current?.focus()
+    else if (focusNext === 'caret') caretRef.current?.focus()
+    else if (focusNext === 'advanced') advancedRef.current?.focus()
+    else document.getElementById(focusNext)?.focus()
+    setFocusNext(null)
+  }, [focusNext])
 
   useEffect(() => {
     const s = phase === 'planning' || phase === 'building' ? 'running' : phase === 'review' ? 'idle' : phase
@@ -125,7 +165,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
     setItemsError(null)
     setLoadingItems(false)
     setSelected(new Set())
+    setListStatus('')
     setPlanId(null)
+    setConfirmCancel(false)
     setPhase((p) => (p === 'planning' || p === 'building' ? p : 'idle'))
   }, [courseUrl])
 
@@ -155,6 +197,8 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   const looseChosen = (items ?? []).filter((i) => i.group === LOOSE_GROUP && selected.has(i.id)).length
   const isSubset = hasSelection && courseItems.some((i) => !selected.has(i.id))
   const nothingSelected = hasSelection && selected.size === 0
+  // One count everywhere: chosen items out of the whole course, plus any loose items ticked.
+  const selectionTotal = courseItems.length + looseChosen
 
   const grouped = useMemo(() => {
     const map = new Map<string, PickerItem[]>()
@@ -173,20 +217,27 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   }
 
   /** Load the course's items, or load them again after the course was changed in Canvas. */
-  async function loadItems() {
+  async function loadItems(reload = false) {
     const forCourse = courseUrl
     setLoadingItems(true)
     setItemsError(null)
+    setListStatus(reload ? 'Reloading the list…' : 'Loading the items…')
     try {
       const res = await window.api.canvas.listItems({ tool: 'content', courseUrl: forCourse, token })
       if (listCourse.current !== forCourse) return
       if (res.ok && res.items) {
         setItems(res.items)
         setSelected(new Set(res.items.filter((i) => i.group !== LOOSE_GROUP).map((i) => i.id)))
-      } else setItemsError(res.message ?? 'Could not load the items.')
+        setListStatus(reload ? `List reloaded: ${count(res.items.length, 'item')}. Your ticks were reset.` : `${count(res.items.length, 'item')} loaded.`)
+      } else {
+        setItemsError(res.message ?? 'Could not load the items.')
+        setListStatus(`Could not load the items. ${res.message ?? ''}`.trim())
+      }
     } catch (err) {
       if (listCourse.current !== forCourse) return
-      setItemsError(err instanceof Error ? err.message : 'Could not load the items.')
+      const text = err instanceof Error ? err.message : 'Could not load the items.'
+      setItemsError(text)
+      setListStatus(`Could not load the items. ${text}`)
     } finally {
       if (listCourse.current === forCourse) setLoadingItems(false)
     }
@@ -208,18 +259,25 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
 
   async function start() {
     if (nothingSelected || !googleReady) return
+    const forCourse = courseUrl
     setMessage('')
     setLinks(null)
+    setConfirmCancel(false)
     setPhase('planning')
     const id = beginRun()
     try {
       const res = await window.api.canvas.comprehensivePlan({
-        courseUrl,
+        courseUrl: forCourse,
         token,
         selectedIds: isSubset || looseChosen > 0 ? Array.from(selected) : undefined,
-        contentScope: isSubset ? { shown: selected.size, total: courseItems.length + looseChosen } : undefined,
         jobId: id,
       })
+      // The course was changed while its settings were being read: this plan is for the old one.
+      if (listCourse.current !== forCourse) {
+        endRun()
+        setPhase('idle')
+        return
+      }
       if (!res.ok) {
         setPhase(res.cancelled ? 'cancelled' : 'error')
         setMessage(res.message)
@@ -227,6 +285,8 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
         return
       }
       setPlanId(res.planId)
+      setCourseName(res.courseName)
+      setFiles(res.files)
       setPlanItems(res.items)
       setNear(res.near)
       const group = res.tabs.map((t) => ({ ...t }))
@@ -240,6 +300,11 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
       endRun()
       setPhase('review')
     } catch (err) {
+      if (listCourse.current !== forCourse) {
+        endRun()
+        setPhase('idle')
+        return
+      }
       setPhase('error')
       setMessage(err instanceof Error ? err.message : 'The extraction failed.')
       endRun()
@@ -262,6 +327,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
         setPhase('success')
         setMessage(res.message)
         setLinks(res.links)
+        setLastRun({ courseName, links: res.links })
       } else {
         setPhase(res.cancelled ? 'cancelled' : 'error')
         setMessage(res.message)
@@ -285,6 +351,20 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
     setTabs(next.tabs)
     setEdited(true)
     setOpenTabs((prev) => new Set(prev).add(next.openId))
+    // The Move menu the person used goes with the item; land on the tab the item went to.
+    setFocusNext(`comprehensive-tab-${next.openId}`)
+  }
+
+  function openAdvanced() {
+    setAdvancedOpen(true)
+    setFocusNext('advanced')
+  }
+
+  function leaveReview() {
+    setConfirmCancel(false)
+    setPhase('idle')
+    setPlanId(null)
+    setFocusNext('start')
   }
 
   function switchMode(next: TabMode) {
@@ -297,6 +377,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
 
   const problems = tabs.map((t) => renameProblem(t, tabs))
   const blocked = problems.some((p) => p?.blocking)
+  const blockedCount = problems.filter((p) => p?.blocking).length
+  const fileCount = 2 + (files.quizzes ? 1 : 0) + (files.rubrics ? 1 : 0)
+  const sameCount = proposals.group.length === proposals.each.length
   const busy = phase === 'planning' || phase === 'building'
   const shownNear =
     mode === 'group' ? near.filter((n) => tabs.some((t) => t.id === n.tabId) || tabs.some((t) => t.itemKeys.includes(n.itemKey))) : []
@@ -305,9 +388,10 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
     phase === 'planning'
       ? 'Reading the course settings…'
       : phase === 'building'
-        ? 'Making the four files…'
+        ? `Making the ${fileCount} files…`
         : phase === 'review'
-          ? `Settings tabs: ${tabs.length} for ${planItems.length} items.`
+          ? `Settings tabs: ${count(tabs.length, 'tab')} for ${count(planItems.length, 'item')}.` +
+            (blockedCount > 0 ? ` ${count(blockedCount, 'tab name needs', 'tab names need')} fixing under Advanced.` : '')
           : phase === 'success'
             ? 'Linked extraction done.'
             : phase === 'error'
@@ -337,11 +421,11 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             <span className="text-[10px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#0033a0] text-white">PROTOTYPE</span>
           </div>
           <p className="text-xs text-gray-600 mt-0.5">
-            Content, settings tables, classic quizzes, and rubrics → four Google files, linked to each other
+            Content, settings tables, classic quizzes, and rubrics → up to four Google files, linked to each other
           </p>
         </div>
         <span className="text-[10px] font-black tracking-wide px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 flex-shrink-0">
-          4 GOOGLE FILES
+          GOOGLE FILES
         </span>
       </div>
 
@@ -388,11 +472,14 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
           {phase === 'building' && (
             <ol className="mt-3.5 space-y-2.5">
               {STEPS.map((step, i) => {
-                const done = (progress?.done ?? 0) > i
-                const current = (progress?.done ?? 0) === i
+                const skipped = (step.file === 'quizzes' && !files.quizzes) || (step.file === 'rubrics' && !files.rubrics)
+                const done = !skipped && (progress?.done ?? 0) > i
+                const current = !skipped && (progress?.done ?? 0) === i
                 return (
                   <li key={step.title} className="flex items-start gap-2.5">
-                    {done ? (
+                    {skipped ? (
+                      <MinusCircle className="w-[18px] h-[18px] text-gray-400 flex-shrink-0 mt-px" aria-hidden="true" />
+                    ) : done ? (
                       <CheckCircle2 className="w-[18px] h-[18px] text-green-600 flex-shrink-0 mt-px" aria-hidden="true" />
                     ) : current ? (
                       <Loader2 className="w-[18px] h-[18px] text-[#0033a0] animate-spin flex-shrink-0 mt-px" aria-hidden="true" />
@@ -402,9 +489,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                     <div>
                       <p className={`text-[13px] font-black ${done || current ? 'text-gray-900' : 'text-gray-600'}`}>
                         {step.title}
-                        <span className="sr-only">{done ? ', done' : current ? ', in progress' : ', waiting'}</span>
+                        <span className="sr-only">{skipped ? ', skipped' : done ? ', done' : current ? ', in progress' : ', waiting'}</span>
                       </p>
-                      <p className="text-xs text-gray-600">{step.detail}</p>
+                      <p className="text-xs text-gray-600">{skipped ? step.skipped : step.detail}</p>
                     </div>
                   </li>
                 )
@@ -415,7 +502,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
       ) : phase === 'review' ? (
         <div ref={reviewRef} tabIndex={-1} className="mt-3.5 focus:outline-none" aria-labelledby="comprehensive-review-heading">
           <h4 id="comprehensive-review-heading" className="text-[15px] font-black text-gray-900">
-            Settings tabs
+            Settings tabs{courseName ? ` for ${courseName}` : ''}
           </h4>
           <p className="text-[12.5px] text-gray-600 mt-0.5">
             Nothing has been made yet. Choose how to arrange the settings tabs, then press Build.
@@ -425,12 +512,18 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             <p className="flex items-baseline gap-2.5">
               <span className="text-[24px] font-black text-[#0033a0] tabular-nums leading-none">{tabs.length}</span>
               <span className="text-[13px] text-gray-700">
-                {mode === 'group'
-                  ? `settings tabs for ${planItems.length} items`
-                  : `settings tabs, one for each of the ${planItems.length} items`}
+                {sameCount
+                  ? `${tabs.length === 1 ? 'settings tab' : 'settings tabs'}, one for each item`
+                  : mode === 'group'
+                    ? `${tabs.length === 1 ? 'settings tab' : 'settings tabs'} for ${count(planItems.length, 'item')}`
+                    : `${tabs.length === 1 ? 'settings tab' : 'settings tabs'}, one for each of the ${count(planItems.length, 'item')}`}
               </span>
             </p>
 
+            {sameCount ? (
+              <p className="text-xs text-gray-600">No items share all their settings, so each has its own tab.</p>
+            ) : (
+            <>
             <div role="radiogroup" aria-label="How to arrange the settings tabs" className="grid grid-cols-2 gap-1 rounded-[10px] border border-gray-400 bg-gray-100 p-1">
               {(
                 [
@@ -440,8 +533,8 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
               ).map((o) => (
                 <label
                   key={o.value}
-                  className={`relative grid gap-px rounded-lg px-2.5 py-1.5 text-center cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#0033a0] ${
-                    mode === o.value ? 'bg-white shadow' : ''
+                  className={`relative grid gap-px rounded-lg border-2 px-2.5 py-1.5 text-center cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#0033a0] has-[:focus-visible]:ring-offset-1 ${
+                    mode === o.value ? 'bg-white shadow border-[#0033a0]' : 'border-transparent'
                   }`}
                 >
                   <input
@@ -452,8 +545,11 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                     onChange={() => switchMode(o.value)}
                     className="sr-only"
                   />
-                  <span className={`text-[12.5px] font-black ${mode === o.value ? 'text-[#0033a0]' : 'text-gray-800'}`}>{o.label}</span>
-                  <span className="text-[11.5px] text-gray-600 tabular-nums">{o.count} tabs</span>
+                  <span className={`inline-flex items-center justify-center gap-1 text-[12.5px] font-black ${mode === o.value ? 'text-[#0033a0]' : 'text-gray-800'}`}>
+                    {mode === o.value && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+                    {o.label}
+                  </span>
+                  <span className="text-[11.5px] text-gray-600 tabular-nums">{count(o.count, 'tab')}</span>
                 </label>
               ))}
             </div>
@@ -463,21 +559,26 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                 : 'Every assignment, discussion and quiz gets its own tab, even when its settings match another one.'}
               {edited && <span className="text-amber-800"> Switching resets the renames and moves you made under Advanced.</span>}
             </p>
+            </>
+            )}
 
             {shownNear.length > 0 && !advancedOpen && (
               <p className="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-xs text-amber-900">
                 <AlertCircle className="w-3.5 h-3.5 mt-px flex-shrink-0" aria-hidden="true" />
                 <span>
                   <span className="font-black">
-                    {shownNear.length} {shownNear.length === 1 ? 'item almost matches' : 'items almost match'} a grouped tab.
+                    {shownNear.length} {shownNear.length === 1 ? 'item nearly matches' : 'items nearly match'} a grouped tab
                   </span>{' '}
-                  They have their own tabs for now.{' '}
+                  and {shownNear.length === 1 ? 'keeps its' : 'keep their'} own {shownNear.length === 1 ? 'tab' : 'tabs'}, which is the
+                  safe choice. To combine{' '}
+                  {shownNear.length === 1 ? 'it' : 'them'},{' '}
                   <button
-                    onClick={() => setAdvancedOpen(true)}
+                    onClick={openAdvanced}
                     className="font-bold underline rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
                   >
-                    Decide under Advanced
+                    open Advanced
                   </button>
+                  .
                 </span>
               </p>
             )}
@@ -497,7 +598,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
           {advancedOpen && (
           <div id="comprehensive-review-advanced">
           <div className="mt-3 flex items-baseline gap-2">
-            <h5 className="text-[13.5px] font-black text-gray-900">Proposed tabs</h5>
+            <h5 ref={advancedRef} tabIndex={-1} className="text-[13.5px] font-black text-gray-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]">
+              Proposed tabs
+            </h5>
             <span className="ml-auto text-xs text-gray-600">
               <button
                 onClick={() => setOpenTabs(new Set(tabs.map((t) => t.id)))}
@@ -515,7 +618,8 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             </span>
           </div>
           <p className="text-xs text-gray-600 mt-0.5">
-            Items can only move between tabs of the same kind. Tab names can be up to {TAB_TITLE_LIMIT} characters.
+            Items can only move between tabs of the same type. Tab names can be up to {TAB_TITLE_LIMIT} characters; the
+            Sheet puts the type’s letters in front (A, D, CQ or NQ).
           </p>
 
           <div className="mt-2 space-y-2">
@@ -534,6 +638,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                         return next
                       })
                     }
+                    id={`comprehensive-tab-${t.id}`}
                     aria-expanded={isOpen}
                     className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
                   >
@@ -545,10 +650,13 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                     <span className="text-[10.5px] font-black uppercase tracking-wide text-gray-700 bg-gray-100 rounded-md px-1.5 py-0.5 flex-shrink-0">
                       {KIND_LABEL[t.kind] ?? t.kind}
                     </span>
-                    <span className="flex-1 min-w-0 truncate text-[13.5px] font-black text-gray-900">{t.name || 'Untitled'}</span>
+                    <span className="flex-1 min-w-0 truncate text-[13.5px] font-black text-gray-900">
+                      {prefixFor(t.kind) && <span className="text-gray-600 font-bold">{prefixFor(t.kind)}</span>}
+                      {t.name || 'Untitled'}
+                    </span>
                     {problem && <AlertCircle className="w-4 h-4 text-amber-700 flex-shrink-0" aria-label="Name needs attention" />}
                     <span className="text-[11px] font-black text-[#0a2a6b] bg-[#dbe7fb] rounded-full px-2 py-0.5 flex-shrink-0">
-                      {t.itemKeys.length} {t.itemKeys.length === 1 ? 'item' : 'items'}
+                      {count(t.itemKeys.length, 'item')}
                     </span>
                   </button>
 
@@ -558,7 +666,14 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                         <div>
                           <label className="flex items-center gap-2 text-xs font-bold text-gray-700">
                             Tab name
+                            <span
+                              className="flex-shrink-0 rounded-md bg-gray-100 border border-gray-300 px-1.5 py-1 text-[13px] font-black text-gray-700"
+                              title="Added in front of the name in the Sheet"
+                            >
+                              {prefixFor(t.kind).trim()}
+                            </span>
                             <input
+                              aria-label={`Tab name, ${KIND_LABEL[t.kind] ?? t.kind} tab ${ti + 1} of ${tabs.length}. The Sheet adds ${prefixFor(t.kind).trim()} in front.`}
                               type="text"
                               value={t.name}
                               onChange={(e) => {
@@ -600,7 +715,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                                       </option>
                                     ))}
                                     {t.itemKeys.length > 1 && <option value="own">Its own tab</option>}
-                                    <option value="new">New tab…</option>
+                                    <option value="new">A new tab</option>
                                   </select>
                                 </label>
                               )}
@@ -678,18 +793,38 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                 blocked ? 'bg-gray-200 text-gray-700 cursor-not-allowed' : 'bg-[#0033a0] hover:bg-[#002d8f] text-white'
               }`}
             >
-              Build 4 linked Google files ({tabs.length} settings tabs)
+              Build {fileCount} linked Google files ({count(tabs.length, 'settings tab')})
             </button>
             <button
               onClick={() => {
-                setPhase('idle')
-                setPlanId(null)
+                if (edited) {
+                  setConfirmCancel(true)
+                  setFocusNext('comprehensive-discard')
+                } else leaveReview()
               }}
               className="flex-shrink-0 px-4 rounded-xl border border-gray-600 text-gray-800 font-bold text-[13px] hover:bg-gray-50 transition"
             >
               Cancel
             </button>
           </div>
+          {confirmCancel && (
+            <div role="alertdialog" aria-labelledby="comprehensive-discard-text" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+              <span id="comprehensive-discard-text" className="font-bold">Discard the renames and moves you made?</span>
+              <button
+                id="comprehensive-discard"
+                onClick={leaveReview}
+                className="ml-auto rounded-md border border-amber-700 px-2.5 py-1 font-black text-amber-900 hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+              >
+                Discard and cancel
+              </button>
+              <button
+                onClick={() => setConfirmCancel(false)}
+                className="rounded-md border border-gray-500 bg-white px-2.5 py-1 font-bold text-gray-800 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+              >
+                Keep editing
+              </button>
+            </div>
+          )}
           {blocked && (
             <p id="comprehensive-blocked" className="text-xs text-red-700 mt-2">
               Fix the tab names marked under Advanced before building.
@@ -700,6 +835,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
         <>
           <div className="flex gap-[2px] mt-3.5">
             <button
+              ref={startRef}
               onClick={() => void start()}
               aria-disabled={nothingSelected || !googleReady}
               aria-describedby={!googleReady ? 'comprehensive-google' : nothingSelected ? 'comprehensive-nothing' : undefined}
@@ -717,8 +853,10 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                   : 'Start linked extraction'}
             </button>
             <button
+              ref={caretRef}
               onClick={() => void openPicker()}
               aria-label="Choose specific items"
+              title="Choose specific items"
               aria-expanded={pickerOpen}
               aria-controls="comprehensive-item-picker"
               className="rounded-r-xl bg-[#0033a0] hover:bg-[#002d8f] text-white px-3 border-l border-white/25 transition"
@@ -728,30 +866,18 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
           </div>
           {nothingSelected && (
             <p id="comprehensive-nothing" className="text-xs text-gray-700 mt-2 text-center">
-              Select at least one item below to extract.
+              Nothing is selected. Tick at least one item in the list.
             </p>
           )}
 
-          <p className="text-xs text-gray-700 mt-2">
-            {isSubset ? (
-              <>
-                <span className="font-bold tabular-nums">
-                  {selected.size} of {courseItems.length + looseChosen} items selected.
-                </span>{' '}
-                Each file will say it holds selected items only.{' '}
-              </>
-            ) : (
-              <span className="font-bold">Whole course. </span>
-            )}
-            <button
-              onClick={() => void openPicker()}
-              aria-expanded={pickerOpen}
-              aria-controls="comprehensive-item-picker"
-              className="font-bold text-blue-700 underline hover:text-blue-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
-            >
-              {pickerOpen ? 'Hide the item list' : isSubset ? 'Change the selection' : 'Choose specific items'}
-            </button>
-          </p>
+          {isSubset && (
+            <p className="text-xs text-gray-700 mt-2">
+              <span className="font-bold tabular-nums">
+                {selected.size} of {selectionTotal} items selected.
+              </span>{' '}
+              Each file says at the top how much of the course it holds.
+            </p>
+          )}
 
           <p id="comprehensive-google" className="text-xs text-gray-600 mt-2">
             {googleReady
@@ -760,13 +886,14 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
           </p>
 
           <div id="comprehensive-item-picker" hidden={!pickerOpen} className="mt-2.5 border border-gray-200 rounded-xl p-3 bg-white">
-            <div className={`text-xs text-gray-600 items-center gap-2 ${loadingItems ? 'flex' : 'sr-only'}`} role="status">
-              {loadingItems && (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> Loading…
-                </>
-              )}
+            <div role="status" className="sr-only">
+              {listStatus}
             </div>
+            {loadingItems && (
+              <div className="flex text-xs text-gray-600 items-center gap-2" aria-hidden="true">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading…
+              </div>
+            )}
             {itemsError && (
               <div className="text-xs text-red-700">
                 <ErrorText message={itemsError} />
@@ -776,17 +903,17 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
               <>
                 <div className="flex items-center justify-between mb-1.5">
                   <span id="comprehensive-picker-label" className="text-[10px] font-black uppercase tracking-wide text-gray-600">
-                    Choose items
+                    Choose items to extract
                   </span>
                   <span role="status" className="text-[11px] text-gray-600 tabular-nums ml-auto mr-2">
-                    {selected.size} of {items.length} selected
+                    {selected.size} of {selectionTotal} selected
                   </span>
                   <button
-                    onClick={() => void loadItems()}
-                    title="Load the list again after changing the course in Canvas. Your ticks are reset."
-                    className="text-xs font-bold text-blue-700 underline hover:text-blue-900 rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+                    onClick={() => void loadItems(true)}
+                    disabled={loadingItems}
+                    className="text-xs font-bold text-blue-700 underline hover:text-blue-900 disabled:text-gray-500 disabled:no-underline rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
                   >
-                    Reload list
+                    Reload list (resets ticks)
                   </button>
                   <button
                     onClick={() => setSelected(selected.size === items.length ? new Set() : new Set(items.map((i) => i.id)))}
@@ -797,8 +924,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                 </div>
                 <p className="text-[11.5px] text-gray-600 mb-1.5">
                   Only the settings tables, quizzes and rubrics that belong to the items you choose are made. Course
-                  Settings is always included. If you leave items out, each file says at the top that it holds selected
-                  items only.
+                  Settings is always included. Each file says at the top how much of the course it holds.
                 </p>
                 <div role="group" aria-labelledby="comprehensive-picker-label" className="max-h-64 overflow-y-auto">
                   {grouped.map(([group, rows]) => (
@@ -806,6 +932,11 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                       {group && (
                         <div className="sticky top-0 z-10 mt-2 mb-0.5 rounded-md bg-[#dbe7fb] px-2.5 py-1.5 text-[12px] font-black uppercase tracking-wider text-[#0a2a6b]">
                           {group}
+                          {group === LOOSE_GROUP && (
+                            <span className="block normal-case tracking-normal font-bold text-[11px] text-[#0a2a6b]">
+                              Not part of the whole course. Tick any to add them.
+                            </span>
+                          )}
                         </div>
                       )}
                       {group && rows.length > 1 && (
@@ -839,7 +970,10 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                   ))}
                 </div>
                 <button
-                  onClick={() => setPickerOpen(false)}
+                  onClick={() => {
+                    setPickerOpen(false)
+                    setFocusNext('caret')
+                  }}
                   className="w-full mt-2.5 py-2 rounded-lg font-black text-xs border-2 border-[#0033a0] text-[#0033a0] hover:bg-blue-50 transition"
                 >
                   Done choosing
@@ -848,6 +982,23 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             )}
           </div>
         </>
+      )}
+
+      {lastRun && phase !== 'success' && !busy && (
+        <p className="mt-2.5 text-xs text-gray-700">
+          <span className="font-bold">Last run{lastRun.courseName ? ` (${lastRun.courseName})` : ''}:</span>{' '}
+          {fileList(lastRun.links).map((f, i) => (
+            <React.Fragment key={f.name}>
+              {i > 0 && ' · '}
+              <button
+                onClick={() => window.open(f.url, '_blank')}
+                className="font-bold text-blue-700 underline hover:text-blue-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+              >
+                {f.short}
+              </button>
+            </React.Fragment>
+          ))}
+        </p>
       )}
 
       <div ref={resultRef} tabIndex={-1} className="rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0] focus-visible:ring-offset-2">
@@ -861,12 +1012,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
               </p>
               {links && (
                 <ul className="mt-2.5 space-y-1.5">
-                  {[
-                    { name: 'Course content (Google Doc)', url: links.content, color: '#EA4335' },
-                    { name: 'Settings tables (Google Sheet)', url: links.settings, color: '#34A853' },
-                    ...(links.quizzes ? [{ name: 'Quiz questions (Google Doc)', url: links.quizzes, color: '#FBBC05' }] : []),
-                    ...(links.rubrics ? [{ name: 'Rubrics (Google Doc)', url: links.rubrics, color: '#4285F4' }] : []),
-                  ].map((f) => (
+                  {fileList(links).map((f) => (
                     <li key={f.name} className="flex items-center gap-2.5 bg-white border border-gray-200 rounded-lg px-2.5 py-2">
                       <span className="w-3 h-[15px] rounded-sm flex-shrink-0" style={{ background: f.color }} aria-hidden="true" />
                       <span className="flex-1 min-w-0 font-bold text-gray-900">{f.name}</span>
@@ -881,7 +1027,10 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                 </ul>
               )}
               <button
-                onClick={() => setPhase('idle')}
+                onClick={() => {
+                  setPhase('idle')
+                  setFocusNext('start')
+                }}
                 className="mt-2.5 text-xs font-bold text-gray-700 underline underline-offset-2 hover:text-gray-900"
               >
                 Run again

@@ -431,13 +431,16 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
                 document, the settings tables Sheet, and the course content document. In the content document, each “Link
                 to settings tab” opens that item’s tab. On the settings tabs, the Quiz Questions row links to the quiz’s
                 heading in the questions document, and the Link to Rubric row links to the rubric’s heading in the rubrics
-                document. The Sheet’s tabs are coloured by type: course settings black, assignments red, discussions blue
-                and quizzes yellow.
+                document. Each settings tab’s name starts with its type’s letters (A for assignment, D for discussion, CQ
+                for classic quiz, NQ for New Quiz), and the tabs are coloured by type too: course settings black, assignments
+                red, discussions blue and quizzes yellow. The Extraction Info tab repeats the key.
               </p>
               <p className="text-sm text-gray-600">
-                Use the arrow beside the start button to choose specific pages, assignments, discussions and quizzes. Only
-                the settings tables, quizzes and rubrics that belong to them are made, and each file says at the top that it
-                holds selected items only, and how many of the course’s total.
+                Use the arrow beside the start button (<span className="font-bold">Choose specific items</span>) to choose
+                specific pages, assignments, discussions and quizzes. Only the settings tables, quizzes and rubrics that
+                belong to them are made. Each file says at the top how much of the course it holds: “whole course”, or which
+                items and how many of the course’s total. Published content that isn’t in a module is listed last; it isn’t
+                part of the whole course, but you can tick it to add it.
               </p>
               <p className="text-sm text-gray-600">
                 Before anything is made, you choose how to arrange the settings tabs.{' '}

@@ -596,6 +596,7 @@ export function ToolTile({
             <button
               onClick={openPicker}
               aria-label="Choose specific items"
+              title="Choose specific items"
               aria-expanded={pickerOpen}
               aria-controls={`${tool}-item-picker`}
               className="rounded-r-xl bg-[#0033a0] hover:bg-[#002d8f] text-white px-3 border-l border-white/25 transition"
@@ -658,8 +659,8 @@ export function ToolTile({
           {tool === 'settings' && (
             <p className="text-xs text-gray-600 mt-2">
               Each item becomes its own tab, so a whole course makes a large, slow spreadsheet.
-              Use <span className="font-bold">Choose specific items</span> to pick just the ones
-              you need.
+              Use the arrow beside the button (<span className="font-bold">Choose specific items</span>)
+              to pick just the ones you need.
             </p>
           )}
 
@@ -835,10 +836,10 @@ export function ToolTile({
               </span>
               <button
                 onClick={() => void loadItems()}
-                title="Load the list again after changing the course in Canvas. Your ticks are reset."
-                className="text-xs font-bold text-blue-600 underline hover:text-blue-800 rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+                disabled={loadingItems}
+                className="text-xs font-bold text-blue-600 underline hover:text-blue-800 disabled:text-gray-500 disabled:no-underline rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
               >
-                Reload list
+                Reload list (resets ticks)
               </button>
               <button
                 onClick={toggleAll}

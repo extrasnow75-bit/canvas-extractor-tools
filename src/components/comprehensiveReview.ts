@@ -1,8 +1,9 @@
 /**
- * The review screen's rules for the comprehensive extraction, kept apart from the component so
+ * The review screen's rules for the linked extraction, kept apart from the component so
  * they can be tested without a window: moving an item between tabs, and checking tab names.
  */
 import type { PlanItem } from '../types'
+import { TAB_NAME_LIMIT } from '../../shared/linkedTabs'
 
 export interface ReviewTab {
   id: string
@@ -11,30 +12,25 @@ export interface ReviewTab {
   itemKeys: string[]
 }
 
-/**
- * The comprehensive extraction makes Google Sheets only, so it allows 60 characters rather than the
- * Settings tables tool's 31 (Excel's limit). Keep in step with TAB_NAME_LIMIT in electron/ipc/comprehensivePlan.ts.
- */
-export const TAB_TITLE_LIMIT = 60
+/** A tab name's length, not counting the type letters the Sheet adds in front. */
+export const TAB_TITLE_LIMIT = TAB_NAME_LIMIT
 
-/** Keep in step with KIND_WORD in electron/ipc/comprehensivePlan.ts. */
-const KIND_WORD: Record<string, string> = { Assignment: 'Assignment', Discussion: 'Discussion', 'Classic Quiz': 'Quiz', 'New Quiz': 'New Quiz' }
+/** Whether two tabs would get the same name in the Sheet: same type, same name. */
+function sameSheetName(a: ReviewTab, kind: string, name: string): boolean {
+  return a.kind === kind && a.name.trim().toLowerCase() === name.trim().toLowerCase()
+}
 
 /**
- * A name no other tab has: the name itself, then with the type added ("Course Questions
- * (Discussion)"), then numbered.
+ * A name no other tab of this type has: the name itself, then numbered ("New tab (2)"). Tabs of
+ * different types can share a name, because the Sheet puts each type's letters in front.
  */
 export function freeName(kind: string, name: string, tabs: ReviewTab[]): string {
-  const taken = new Set(tabs.map((t) => t.name.trim().toLowerCase()))
   const fit = (base: string, suffix = '') => `${base.slice(0, TAB_TITLE_LIMIT - suffix.length).trim()}${suffix}`
   const plain = fit(name.trim())
-  if (!taken.has(plain.toLowerCase())) return plain
-  const word = KIND_WORD[kind]
-  const typed = word ? fit(name.trim(), ` (${word})`) : plain
-  if (!taken.has(typed.toLowerCase())) return typed
+  if (!tabs.some((t) => sameSheetName(t, kind, plain))) return plain
   for (let n = 2; ; n++) {
-    const numbered = fit(typed, ` ${n}`)
-    if (!taken.has(numbered.toLowerCase())) return numbered
+    const numbered = fit(name.trim(), ` (${n})`)
+    if (!tabs.some((t) => sameSheetName(t, kind, numbered))) return numbered
   }
 }
 
@@ -79,8 +75,8 @@ const BAD_CHARS = /[[\]:*?/\\]/
 export function renameProblem(tab: ReviewTab, all: ReviewTab[]): { text: string; blocking: boolean } | null {
   const name = tab.name.trim()
   if (!name) return { text: 'The tab needs a name.', blocking: true }
-  const clash = all.some((t) => t.id !== tab.id && t.name.trim().toLowerCase() === name.toLowerCase())
-  if (clash) return { text: 'Another tab already has this name.', blocking: true }
+  const clash = all.some((t) => t.id !== tab.id && sameSheetName(t, tab.kind, name))
+  if (clash) return { text: 'Another tab of this type already has this name.', blocking: true }
   if (BAD_CHARS.test(name)) return { text: 'Tab names cannot contain [ ] : * ? / or \\. They will be replaced with spaces.', blocking: false }
   if (name.length > TAB_TITLE_LIMIT) {
     return { text: `Longer than ${TAB_TITLE_LIMIT} characters, so it will be shortened to “${name.slice(0, TAB_TITLE_LIMIT).trim()}”.`, blocking: false }

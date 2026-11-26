@@ -11,5 +11,5 @@
     "baseUrl": ".",
     "paths": {}
   },
-  "include": ["src"]
+  "include": ["src", "shared"]
 }

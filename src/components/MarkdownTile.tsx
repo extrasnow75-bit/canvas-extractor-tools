@@ -328,10 +328,10 @@ export function MarkdownTile({ label, description, icon, tileBg, courseUrl, toke
                   </span>
                   <button
                     onClick={() => void loadModules()}
-                    title="Load the list again after changing the course in Canvas. Your ticks are reset."
-                    className="text-xs font-bold text-blue-600 underline hover:text-blue-800 rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+                    disabled={modulesLoading}
+                    className="text-xs font-bold text-blue-600 underline hover:text-blue-800 disabled:text-gray-500 disabled:no-underline rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
                   >
-                    Reload list
+                    Reload list (resets ticks)
                   </button>
                   <button
                     onClick={() => setSelected(everyModule ? new Set() : new Set(modules.map((m) => m.id)))}

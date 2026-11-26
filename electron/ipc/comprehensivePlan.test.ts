@@ -156,8 +156,8 @@ describe('mergeGroup', () => {
 })
 
 describe('headingName', () => {
-  it('drops the type added to tell two same-named tabs apart', () => {
-    expect(headingName('Course Questions (Discussion)')).toBe('Course Questions')
+  it('drops the type letters', () => {
+    expect(headingName('D - Course Questions')).toBe('Course Questions')
     expect(headingName('Course Settings')).toBe('Course Settings')
   })
 
@@ -238,17 +238,16 @@ describe('tab name length', () => {
 })
 
 describe('uniqueTabName', () => {
-  it('adds the type only to the second of two same-named tabs', () => {
+  it('lets an assignment and a discussion keep the same name', () => {
     const used = new Set<string>()
     expect(uniqueTabName('Assignment', 'Course Questions', used)).toBe('Course Questions')
-    expect(uniqueTabName('Discussion', 'Course Questions', used)).toBe('Course Questions (Discussion)')
+    expect(uniqueTabName('Discussion', 'Course Questions', used)).toBe('Course Questions')
   })
 
-  it('falls back to a number when the typed name is taken too', () => {
+  it('numbers a second tab of the same type and name', () => {
     const used = new Set<string>()
     uniqueTabName('Discussion', 'Intro', used)
-    uniqueTabName('Discussion', 'Intro', used)
-    expect(uniqueTabName('Discussion', 'Intro', used)).toBe('Intro (Discussion) (2)')
+    expect(uniqueTabName('Discussion', 'Intro', used)).toBe('Intro (2)')
   })
 })
 

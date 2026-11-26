@@ -25,7 +25,8 @@ import {
   isCancellation,
   throwIfCancelled,
 } from './canvasUtils'
-import { buildContentHtml, itemKey, makeProgressReporter, CanvasModule, CanvasModuleItem } from './canvasExport'
+import { buildContentHtml, itemKey, makeProgressReporter, readContentList, CanvasModuleItem } from './canvasExport'
+import { LOOSE_GROUP } from './looseContent'
 import { buildQuizzesHtml } from './quizExport'
 import { buildRubricsHtml } from './rubricExport'
 import { buildSettingsData, SettingsData, SettingsTab, ACCESS_CODE_WARNING } from './settingsExport'
@@ -39,7 +40,8 @@ import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './googleMessages'
 import { finishingTouchNote, type FinishingFailure } from './finishingTouches'
 import { headingName, itemKeyOf, KIND_COLOR, matchHeadings, mergeGroup, proposePlan, TAB_NAME_LIMIT, type Plan, type PlanTab } from './comprehensivePlan'
 import { safeTabTitle } from './settingsExport'
-import { isPartial, linkedFileName, scopeLine } from './linkedScope'
+import { PREFIX_KEY, prefixFor, sheetTabName } from '../../shared/linkedTabs'
+import { isPartial, ITEMS, linkedFileName, QUIZZES, RUBRICS, scopeLine, SETTINGS_TABLES } from './linkedScope'
 
 const BAD_URL = 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345'
 
@@ -48,18 +50,38 @@ interface StoredPlan {
   data: SettingsData
   /** Content picker keys, or null for the whole course. */
   contentIds: string[] | null
-  /** How many content items were chosen, of how many in the course, when the picker left some out. */
+  /**
+   * How many content items were chosen, of how many in the course, when the picker left some
+   * out. Counted here from the course itself, not taken from the screen.
+   */
   contentScope: { shown: number; total: number } | null
   /** Settings-bearing items in the whole course, before the picker's selection was applied. */
   settingsTotal: number
   proposed: Plan
 }
 
-/** Plans waiting for their build. Kept for one build each; a new plan replaces nothing else. */
+/**
+ * Plans waiting for their build. A new plan for a course replaces that course's earlier ones, and
+ * only the newest few are kept: each holds the course's settings, and a review that is cancelled
+ * or abandoned is never built.
+ */
 const plans = new Map<string, StoredPlan>()
+const MAX_PLANS = 3
+
+function keepPlan(planId: string, plan: StoredPlan) {
+  for (const [id, p] of plans) if (p.courseUrl === plan.courseUrl) plans.delete(id)
+  plans.set(planId, plan)
+  while (plans.size > MAX_PLANS) plans.delete(plans.keys().next().value as string)
+}
+
+/** Which of the four files a build will make, so the screen can say how many. */
+export interface PlannedFiles {
+  quizzes: boolean
+  rubrics: boolean
+}
 
 export type ComprehensivePlanResult =
-  | ({ ok: true; planId: string; courseName: string; separate: PlanTab[] } & Plan)
+  | ({ ok: true; planId: string; courseName: string; separate: PlanTab[]; files: PlannedFiles } & Plan)
   | { ok: false; message: string; cancelled?: boolean }
 
 export type ComprehensiveBuildResult =
@@ -139,18 +161,41 @@ function linkSummary(quizzes: HeadingLinks | null, rubrics: HeadingLinks | null)
   )
 }
 
-/** The module items a content-picker selection names, as (type, content id) pairs. */
-async function selectedContent(ref: CourseRef, ids: Set<string>): Promise<Array<{ type: string; id: number }>> {
-  const modules = await canvasGet<CanvasModule>(`/courses/${ref.courseId}/modules`, ref)
-  const out: Array<{ type: string; id: number }> = []
-  for (const mod of modules) {
-    throwIfCancelled(ref.cancel)
-    const items = await canvasGet<CanvasModuleItem>(`/courses/${ref.courseId}/modules/${mod.id}/items`, ref)
-    for (const it of items) {
-      if (ids.has(itemKey(it)) && it.content_id != null) out.push({ type: it.type, id: Number(it.content_id) })
-    }
+/** What a content-picker selection means in this course. */
+export interface Selection {
+  /** The chosen module items and loose items, as (type, content id) pairs. */
+  chosen: Array<{ type: string; id: number }>
+  /** Whether anything the whole course includes was left out. */
+  partial: boolean
+  /** How many items were chosen, of how many. Loose items count only when chosen. */
+  shown: number
+  total: number
+}
+
+/**
+ * Interpret a selection against the course's own list, the same list the picker showed. Loose
+ * items (published but in no module) are matched by their content id like module items, so their
+ * settings, quiz and rubric come along. The whole course never includes loose items, so ticking
+ * one adds to the run without making it partial.
+ */
+export function interpretSelection(
+  list: { picker: Array<{ id: string; group?: string }>; moduleItems: CanvasModuleItem[]; loose: CanvasModuleItem[] },
+  ids: Set<string>,
+  looseGroup: string,
+): Selection {
+  const chosen: Array<{ type: string; id: number }> = []
+  for (const it of [...list.moduleItems, ...list.loose]) {
+    if (ids.has(itemKey(it)) && it.content_id != null) chosen.push({ type: it.type, id: Number(it.content_id) })
   }
-  return out
+  const course = list.picker.filter((i) => i.group !== looseGroup)
+  const looseChosen = list.picker.filter((i) => i.group === looseGroup && ids.has(i.id)).length
+  const courseChosen = course.filter((i) => ids.has(i.id)).length
+  return {
+    chosen,
+    partial: courseChosen < course.length,
+    shown: courseChosen + looseChosen,
+    total: course.length + looseChosen,
+  }
 }
 
 /** Whether a settings tab describes a module item of this type and content id. */
@@ -169,7 +214,6 @@ export async function handleComprehensivePlan(
     courseUrl: string
     token: string
     selectedIds?: string[]
-    contentScope?: { shown: number; total: number }
     jobId?: string
   },
 ): Promise<ComprehensivePlanResult> {
@@ -181,27 +225,42 @@ export async function handleComprehensivePlan(
   const cancel = beginJob(args.jobId)
   const ref: CourseRef = { ...parsed, token: args.token, cancel }
   try {
-    const data = await buildSettingsData(ref, null, cancel, makeProgressReporter(e, args.jobId))
+    // The course's settings, its content list (only when the picker was used) and its rubrics
+    // (only to know whether a whole-course run makes a rubrics document), side by side.
+    const [data, list, courseRubrics] = await Promise.all([
+      buildSettingsData(ref, null, cancel, makeProgressReporter(e, args.jobId)),
+      args.selectedIds ? readContentList(ref) : Promise.resolve(null),
+      canvasGet<{ id: number }>(`/courses/${ref.courseId}/rubrics`, ref).catch((err) => {
+        if (isCancellation(err)) throw err
+        return [] as Array<{ id: number }>
+      }),
+    ])
     const settingsTotal = data.tabs.filter((t) => t.source?.kind !== 'course').length
-    if (args.selectedIds) {
-      const chosen = await selectedContent(ref, new Set(args.selectedIds))
+    const selection = list && args.selectedIds ? interpretSelection(list, new Set(args.selectedIds), LOOSE_GROUP) : null
+    // Only a partial selection narrows the settings. A selection that keeps every module item (and
+    // perhaps adds loose ones) is the whole course, whose settings already cover loose items.
+    if (selection?.partial) {
       data.tabs = data.tabs.filter(
-        (t) => t.source?.kind === 'course' || chosen.some((c) => describes(t, c.type, c.id)),
+        (t) => t.source?.kind === 'course' || selection.chosen.some((c) => describes(t, c.type, c.id)),
       )
+    }
+    const files: PlannedFiles = {
+      quizzes: data.tabs.some((t) => t.source?.quizId != null),
+      rubrics: selection?.partial ? data.tabs.some((t) => t.source?.rubricId != null) : courseRubrics.length > 0,
     }
     // Both arrangements, so the review step can switch between them without asking Canvas again.
     const proposed = proposePlan(data.tabs, true)
     const separate = proposePlan(data.tabs, false).tabs
     const planId = randomUUID()
-    plans.set(planId, {
+    keepPlan(planId, {
       courseUrl: args.courseUrl,
       data,
       contentIds: args.selectedIds ?? null,
-      contentScope: args.contentScope ?? null,
+      contentScope: selection?.partial ? { shown: selection.shown, total: selection.total } : null,
       settingsTotal,
       proposed,
     })
-    return { ok: true, planId, courseName: data.courseName, ...proposed, separate }
+    return { ok: true, planId, courseName: data.courseName, ...proposed, separate, files }
   } catch (err) {
     if (isCancellation(err)) return { ok: false, message: 'Stopped. Nothing was made.', cancelled: true }
     throw err
@@ -258,10 +317,10 @@ export async function handleComprehensiveBuild(
   // Whether the picker left anything out. Each file then counts its own kind against the course.
   const partial = stored.contentScope !== null
   const settingsItems = stored.data.tabs.filter((t) => t.source?.kind !== 'course')
-  const settingsScope = scopeLine('settings tables', settingsItems.length, stored.settingsTotal, partial)
+  const settingsScope = scopeLine(SETTINGS_TABLES, settingsItems.length, stored.settingsTotal, partial, 'Sheet')
   const contentScope = stored.contentScope
-    ? scopeLine('items', stored.contentScope.shown, stored.contentScope.total, true)
-    : scopeLine('items', 0, 0, false)
+    ? scopeLine(ITEMS, stored.contentScope.shown, stored.contentScope.total, true)
+    : scopeLine(ITEMS, 0, 0, false)
   const settingsName = linkedFileName(courseName, 'Settings Tables', isPartial(settingsScope))
   const contentName = linkedFileName(courseName, 'Course Content', isPartial(contentScope))
 
@@ -277,7 +336,7 @@ export async function handleComprehensiveBuild(
     let rubricHeadings: HeadingLinks | null = null
     if (quizIds.length > 0) {
       const built = await buildQuizzesHtml(ref, new Set(quizIds.map(String)), cancel, null, (shown, total) =>
-        scopeLine('quizzes', shown, total, partial),
+        scopeLine(QUIZZES, shown, total, partial),
       )
       throwIfCancelled(cancel)
       if (built) {
@@ -298,7 +357,7 @@ export async function handleComprehensiveBuild(
 
     // 2. Rubrics: every rubric in the course for a whole-course run, otherwise those attached to the
     // chosen items. Then each rubric heading's id, for the Link to Rubric rows.
-    const rubricIds = stored.contentIds
+    const rubricIds = stored.contentScope
       ? new Set(stored.data.tabs.map((t) => t.source?.rubricId).filter((id): id is number => id != null).map(String))
       : null
     const rubricInfo = new Map<number, { title: string; uri?: string }>()
@@ -306,7 +365,7 @@ export async function handleComprehensiveBuild(
     let rubricsName = ''
     if (!rubricIds || rubricIds.size > 0) {
       const built = await buildRubricsHtml(ref, rubricIds, cancel, null, (shown, total) =>
-        scopeLine('rubrics', shown, total, partial),
+        scopeLine(RUBRICS, shown, total, partial),
       )
       throwIfCancelled(cancel)
       if (built) {
@@ -335,12 +394,18 @@ export async function handleComprehensiveBuild(
     for (const reviewed of args.tabs) {
       if (reviewed.itemKeys.length === 0) continue
       const members = reviewed.itemKeys.map((k) => byKey.get(k)!)
-      const title = safeTabTitle(reviewed.name.trim() || members[0].title, used, TAB_NAME_LIMIT)
+      const kind = members[0].template.kind
+      const name = reviewed.name.trim() || headingName(members[0].title)
+      // The type letters go in front of the name in the Sheet: "A - Essay". They are added here,
+      // never typed, so a rename cannot remove or misspell them.
+      const title = safeTabTitle(sheetTabName(kind, name), used, TAB_NAME_LIMIT + prefixFor(kind).length)
       // A single item under its proposed name keeps its full title in the heading: the tab name
       // may have been shortened to fit, the heading need not be.
-      const unchanged = proposedNames.get(reviewed.itemKeys.join('|')) === reviewed.name
-      const headingText =
-        members.length === 1 && unchanged ? members[0].source?.label ?? headingName(title) : headingName(reviewed.name.trim() || title)
+      const label = members[0].source?.label
+      const unchanged =
+        proposedNames.get(reviewed.itemKeys.join('|')) === reviewed.name ||
+        (label !== undefined && reviewed.name.trim() === label.slice(0, TAB_NAME_LIMIT).trim())
+      const headingText = members.length === 1 && unchanged && label ? label : name
       const merged = mergeGroup(
         members,
         title,
@@ -362,6 +427,7 @@ export async function handleComprehensiveBuild(
         ...(rubricsLink ? [{ label: 'Rubrics', name: rubricsName, url: rubricsLink }] : []),
       ],
       scope: settingsScope,
+      prefixKey: PREFIX_KEY,
       included: isPartial(settingsScope) ? settingsItems.map((t) => t.source?.label ?? t.title) : undefined,
     }
     const sheet = await createSettingsSpreadsheet(
@@ -422,7 +488,7 @@ export async function handleComprehensiveBuild(
       message:
         `Made ${[
           'the content document',
-          'the settings Sheet',
+          'the settings tables Sheet',
           quizzesLink ? 'the quiz questions document' : '',
           rubricsLink ? 'the rubrics document' : '',
         ]

@@ -149,8 +149,6 @@ declare global {
           courseUrl: string
           token: string
           selectedIds?: string[]
-          /** Set when the picker left items out: how many it chose, of how many in the course. */
-          contentScope?: { shown: number; total: number }
           jobId?: string
         }): Promise<ComprehensivePlanResult>
         comprehensiveBuild(args: {
@@ -239,6 +237,8 @@ export type ComprehensivePlanResult =
       near: NearMatch[]
       /** One tab per item. */
       separate: PlanTab[]
+      /** Whether the build will make the quiz questions and rubrics documents. */
+      files: { quizzes: boolean; rubrics: boolean }
     }
   | { ok: false; message: string; cancelled?: boolean }
 export type ComprehensiveBuildResult =
