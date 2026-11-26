@@ -152,6 +152,9 @@ export function ToolTile({
   const [itemsError, setItemsError] = useState<string | null>(null)
   const [loadingItems, setLoadingItems] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  // The course the item list is being loaded for. A list that arrives after the course changed
+  // belongs to the previous course, and is dropped rather than shown for the new one.
+  const listCourse = useRef(courseUrl)
   // Only the clean course document has options. On by default: a page per activity is what
   // makes the document easy to hand to one reader at a time.
   const [pageBreaks, setPageBreaks] = useState(true)
@@ -175,9 +178,11 @@ export function ToolTile({
    * already loaded, so a stale list would otherwise be shown for the new course too.
    */
   useEffect(() => {
+    listCourse.current = courseUrl
     setPickerOpen(false)
     setItems(null)
     setItemsError(null)
+    setLoadingItems(false)
     setSelected(new Set())
   }, [courseUrl])
 
@@ -210,15 +215,28 @@ export function ToolTile({
     }
     setPickerOpen(true)
     if (items || loadingItems) return
+    await loadItems()
+  }
+
+  /** Load the course's items, or load them again after the course was changed in Canvas. */
+  async function loadItems() {
+    const forCourse = courseUrl
     setLoadingItems(true)
     setItemsError(null)
-    const res = await window.api.canvas.listItems({ tool, courseUrl, token })
-    setLoadingItems(false)
-    if (res.ok && res.items) {
-      setItems(res.items)
-      setSelected(new Set(res.items.map((i) => i.id)))
-    } else {
-      setItemsError(res.message ?? 'Could not load items.')
+    try {
+      const res = await window.api.canvas.listItems({ tool, courseUrl: forCourse, token })
+      if (listCourse.current !== forCourse) return
+      if (res.ok && res.items) {
+        setItems(res.items)
+        setSelected(new Set(res.items.map((i) => i.id)))
+      } else {
+        setItemsError(res.message ?? 'Could not load items.')
+      }
+    } catch (err) {
+      if (listCourse.current !== forCourse) return
+      setItemsError(err instanceof Error ? err.message : 'Could not load items.')
+    } finally {
+      if (listCourse.current === forCourse) setLoadingItems(false)
     }
   }
 
@@ -815,6 +833,13 @@ export function ToolTile({
               <span role="status" className="text-[11px] text-gray-600 tabular-nums ml-auto mr-2">
                 {selected.size} of {items.length} selected
               </span>
+              <button
+                onClick={() => void loadItems()}
+                title="Load the list again after changing the course in Canvas. Your ticks are reset."
+                className="text-xs font-bold text-blue-600 underline hover:text-blue-800 rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+              >
+                Reload list
+              </button>
               <button
                 onClick={toggleAll}
                 className="text-xs font-bold text-blue-600 underline hover:text-blue-800 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"

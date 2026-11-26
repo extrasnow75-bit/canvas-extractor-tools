@@ -42,6 +42,9 @@ export function MarkdownTile({ label, description, icon, tileBg, courseUrl, toke
   // Which modules to export. Null until the list has been loaded, which means the whole course.
   const [chooseOpen, setChooseOpen] = useState(false)
   const [modules, setModules] = useState<Array<{ id: string; name: string; itemCount: number }> | null>(null)
+  // The course the module list is being loaded for. A list that arrives after the course changed
+  // belongs to the previous course, and is dropped rather than shown for the new one.
+  const listCourse = useRef(courseUrl)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [modulesLoading, setModulesLoading] = useState(false)
   const [modulesError, setModulesError] = useState<string | null>(null)
@@ -66,9 +69,11 @@ export function MarkdownTile({ label, description, icon, tileBg, courseUrl, toke
 
   // A finished result refers to the course it ran against, so it is stale once the URL changes.
   useEffect(() => {
+    listCourse.current = courseUrl
     setStatus((s) => (s === 'running' ? s : 'idle'))
     // A module list belongs to one course.
     setModules(null)
+    setModulesLoading(false)
     setSelected(new Set())
     setChooseOpen(false)
     setModulesError(null)
@@ -89,18 +94,26 @@ export function MarkdownTile({ label, description, icon, tileBg, courseUrl, toke
     const next = !chooseOpen
     setChooseOpen(next)
     if (!next || modules !== null || modulesLoading) return
+    await loadModules()
+  }
+
+  /** Load the course's modules, or load them again after the course was changed in Canvas. */
+  async function loadModules() {
+    const forCourse = courseUrl
     setModulesLoading(true)
     setModulesError(null)
     try {
-      const res = await window.api.canvas.listModules({ courseUrl, token })
+      const res = await window.api.canvas.listModules({ courseUrl: forCourse, token })
+      if (listCourse.current !== forCourse) return
       if (res.ok) {
         setModules(res.modules)
         setSelected(new Set(res.modules.map((m) => m.id)))
       } else setModulesError(res.message)
     } catch (err) {
+      if (listCourse.current !== forCourse) return
       setModulesError(err instanceof Error ? err.message : 'Could not load the modules.')
     } finally {
-      setModulesLoading(false)
+      if (listCourse.current === forCourse) setModulesLoading(false)
     }
   }
 
@@ -313,6 +326,13 @@ export function MarkdownTile({ label, description, icon, tileBg, courseUrl, toke
                   <span role="status" className="text-[11px] text-gray-600 tabular-nums ml-auto mr-2">
                     {selected.size} of {modules.length} selected
                   </span>
+                  <button
+                    onClick={() => void loadModules()}
+                    title="Load the list again after changing the course in Canvas. Your ticks are reset."
+                    className="text-xs font-bold text-blue-600 underline hover:text-blue-800 rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+                  >
+                    Reload list
+                  </button>
                   <button
                     onClick={() => setSelected(everyModule ? new Set() : new Set(modules.map((m) => m.id)))}
                     className="text-xs font-bold text-blue-600 underline hover:text-blue-800 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
