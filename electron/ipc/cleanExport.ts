@@ -1,3 +1,4 @@
+import { containBody } from './htmlContain'
 import { IpcMainInvokeEvent } from 'electron'
 import { writeFileSync } from 'fs'
 import { consumeSavePath } from './savePaths'
@@ -106,6 +107,8 @@ async function cleanBody(
   icons: IconCache,
 ): Promise<string> {
   if (!html) return formatCleanBody(html, { baseUrl: ref.baseUrl })
+  // Close anything the author left open, so it cannot spill into the items after this one.
+  html = containBody(html)
 
   const ids = collectImageFileIds(html)
   const fileNames = new Map<string, string>()
@@ -140,7 +143,7 @@ async function fetchItem(
   switch (item.type) {
     case 'Page': {
       const page = await canvasGetOne<CanvasPage>(
-        `/courses/${ref.courseId}/pages/${item.page_url}`,
+        `/courses/${ref.courseId}/pages/${encodeURIComponent(item.page_url ?? '')}`,
         ref,
       )
       return {

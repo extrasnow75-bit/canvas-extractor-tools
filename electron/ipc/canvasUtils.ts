@@ -10,6 +10,28 @@ export interface CourseRef {
    * of their ~25 call sites having to pass it explicitly.
    */
   cancel?: CancelToken | null
+  /**
+   * For one run that reads the same thing several times (the linked extraction reads the course,
+   * its quizzes and its modules in more than one step): each read is made once and shared. Left
+   * unset everywhere else, so nothing is ever served from an earlier run.
+   */
+  memo?: Map<string, Promise<unknown>>
+}
+
+/**
+ * Share one request per path within a run, when the ref asks for it. Each caller gets its own copy,
+ * so one step changing what it was given cannot change what another step sees. A failed request is
+ * forgotten, so a retry asks Canvas again.
+ */
+function remembered<T>(ref: CourseRef, key: string, load: () => Promise<T>): Promise<T> {
+  if (!ref.memo) return load()
+  let hit = ref.memo.get(key) as Promise<T> | undefined
+  if (!hit) {
+    hit = load()
+    ref.memo.set(key, hit)
+    hit.catch(() => ref.memo?.delete(key))
+  }
+  return hit.then((v) => structuredClone(v))
 }
 
 /**
@@ -361,6 +383,10 @@ export async function canvasGet<T>(
   ref: CourseRef,
   perPage = 100,
 ): Promise<T[]> {
+  return remembered(ref, `list ${perPage} ${path}`, () => fetchAllPages<T>(path, ref, perPage))
+}
+
+async function fetchAllPages<T>(path: string, ref: CourseRef, perPage: number): Promise<T[]> {
   const all: T[] = []
   let url: string | null =
     `${ref.baseUrl}/api/v1${path}${path.includes('?') ? '&' : '?'}per_page=${perPage}`
@@ -397,6 +423,8 @@ export async function canvasGet<T>(
 }
 
 export async function canvasGetOne<T>(path: string, ref: CourseRef): Promise<T> {
-  const response = await canvasFetch(`${ref.baseUrl}/api/v1${path}`, ref)
-  return response.json() as Promise<T>
+  return remembered(ref, `one ${path}`, async () => {
+    const response = await canvasFetch(`${ref.baseUrl}/api/v1${path}`, ref)
+    return response.json() as Promise<T>
+  })
 }

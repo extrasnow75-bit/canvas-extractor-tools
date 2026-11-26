@@ -279,7 +279,17 @@ describe('withReadingLayout script policy', () => {
   it('blocks scripts, plugins and forms in the saved page', () => {
     const out = withReadingLayout('<html><head></head><body><script>alert(1)</script></body></html>')
     expect(out).toContain('Content-Security-Policy')
-    expect(out).toContain("script-src 'none'")
-    expect(out).toContain("object-src 'none'")
+    // Nothing is allowed by default, and nothing re-allows scripts, plugins or connections.
+    expect(out).toContain("default-src 'none'")
+    expect(out).not.toMatch(/script-src|object-src|connect-src/)
+    expect(out).toContain("form-action 'none'")
+  })
+
+  it('still lets the saved page show its images, styles, media and embedded players', () => {
+    const out = withReadingLayout('<html><head></head><body></body></html>')
+    expect(out).toMatch(/img-src https: http: data:/)
+    expect(out).toContain("style-src 'unsafe-inline'")
+    expect(out).toContain('media-src https:')
+    expect(out).toContain('frame-src https:')
   })
 })

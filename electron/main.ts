@@ -1,3 +1,4 @@
+import { canStoreSecurely } from './ipc/secureStorage'
 import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, type IpcMainInvokeEvent } from 'electron'
 import { finishingTouchNote, type FinishingFailure } from './ipc/finishingTouches'
 import { listMyCourses, normalizeSite } from './ipc/courseList'
@@ -23,7 +24,7 @@ import {
   courseCodeLabel,
   DEFAULT_CANVAS_ORIGIN,
 } from './ipc/canvasUtils'
-import { signIn, cancelSignIn, getStatus, clearTokens, verifySignIn } from './ipc/googleAuth'
+import { signIn, cancelSignIn, getStatus, signOut, verifySignIn } from './ipc/googleAuth'
 import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './ipc/googleMessages'
 import { uploadHtmlAsDoc, openInBrowser } from './ipc/googleDrive'
 import { applyDueHeaderBorders, linkContentsToHeadings, applyToolChips, applyPageBreaks } from './ipc/googleDocs'
@@ -90,7 +91,7 @@ async function openExternalSafely(url: string): Promise<void> {
   }
   if (scheme !== 'http:' && scheme !== 'https:') return
   // Only the places the app itself sends people to (see externalUrls.ts).
-  if (!isAllowedExternalUrl(url)) return
+  if (!isAllowedExternalUrl(url, approvedHosts)) return
   await shell.openExternal(url)
 }
 
@@ -171,7 +172,7 @@ function windowFor(e: { sender: Electron.WebContents }): BrowserWindow | null {
 // ─── Credential storage (safeStorage = Windows Credential Manager) ────────────
 
 ipcMain.handle('credentials:save', (_e, creds: Record<string, string>) => {
-  if (!safeStorage.isEncryptionAvailable()) {
+  if (!canStoreSecurely()) {
     throw new Error('OS keychain not available')
   }
   const encrypted = safeStorage.encryptString(JSON.stringify(creds))
@@ -180,7 +181,7 @@ ipcMain.handle('credentials:save', (_e, creds: Record<string, string>) => {
 
 ipcMain.handle('credentials:load', () => {
   if (!existsSync(CREDS_PATH)) return {}
-  if (!safeStorage.isEncryptionAvailable()) return {}
+  if (!canStoreSecurely()) return {}
   try {
     const encrypted = readFileSync(CREDS_PATH)
     return JSON.parse(safeStorage.decryptString(encrypted))
@@ -420,7 +421,7 @@ ipcMain.handle('google:cancelSignIn', () => cancelSignIn())
 ipcMain.handle('google:status', () => getStatus())
 // Whether the stored sign-in still works, which 'status' does not say. See verifySignIn.
 ipcMain.handle('google:verify', () => verifySignIn())
-ipcMain.handle('google:signOut', () => clearTokens())
+ipcMain.handle('google:signOut', () => signOut())
 
 // ─── Extract to Google Drive (build HTML → upload as Google Doc → open) ────────
 

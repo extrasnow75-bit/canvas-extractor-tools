@@ -16,8 +16,15 @@ describe('isAllowedExternalUrl', () => {
     'https://evil.example/login',
     'https://docs.google.com.evil.example/',
     'https://instructure.com.evil.example/',
+    'https://boisestate-canvas.instructure.com/courses/1',
+    'https://anyone.atlassian.net/wiki/',
     'https://user:pw@docs.google.com/',
     'javascript:alert(1)',
     'not a url',
   ])('refuses %s', (u) => expect(isAllowedExternalUrl(u)).toBe(false))
+
+  it('opens a Canvas site the person approved, and no other', () => {
+    expect(isAllowedExternalUrl('https://other.instructure.com/courses/1', ['other.instructure.com'])).toBe(true)
+    expect(isAllowedExternalUrl('https://third.instructure.com/courses/1', ['other.instructure.com'])).toBe(false)
+  })
 })

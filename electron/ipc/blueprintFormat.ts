@@ -113,10 +113,14 @@ export function withReadingLayout(html: string, maxWidth = '50rem'): string {
   const css =
     `@media screen { body { max-width: ${maxWidth}; margin: 0 auto !important; ` +
     'padding: 2.5rem 2rem !important; box-sizing: border-box; line-height: 1.5; } }'
-  // The page is Canvas course HTML written by course authors and opened from the local disk. A
-  // policy that allows no scripts, plugins or forms means a script left in a page cannot run there.
+  // The page is Canvas course HTML written by course authors and opened from the local disk. The
+  // policy allows nothing by default: no scripts, plugins, forms or connections. It names what a
+  // course page legitimately needs: its images, inline styles, audio and video, and embedded
+  // players such as YouTube. (A redirect tag cannot be blocked this way; containBody removes those.)
   const csp =
-    `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">`
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data:; ` +
+    `style-src 'unsafe-inline' https:; font-src https: data:; media-src https:; frame-src https:; ` +
+    `form-action 'none'; base-uri 'none'">`
   return html.includes('</head>') ? html.replace('</head>', `${csp}\n<style>${css}</style>\n</head>`) : html
 }
 

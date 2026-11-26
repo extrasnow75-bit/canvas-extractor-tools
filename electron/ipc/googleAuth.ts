@@ -1,3 +1,4 @@
+import { canStoreSecurely } from './secureStorage'
 import { app, shell, safeStorage, BrowserWindow } from 'electron'
 import { createServer } from 'http'
 import { createHash, randomBytes } from 'crypto'
@@ -62,7 +63,7 @@ function base64url(buf: Buffer): string {
 }
 
 function loadTokens(): StoredTokens | null {
-  if (!existsSync(TOKEN_PATH) || !safeStorage.isEncryptionAvailable()) return null
+  if (!existsSync(TOKEN_PATH) || !canStoreSecurely()) return null
   try {
     const raw = readFileSync(TOKEN_PATH)
     if (raw.length === 0) return null
@@ -73,12 +74,34 @@ function loadTokens(): StoredTokens | null {
 }
 
 function saveTokens(t: StoredTokens): void {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error(MSG_KEYCHAIN)
+  if (!canStoreSecurely()) throw new Error(MSG_KEYCHAIN)
   writeFileSync(TOKEN_PATH, safeStorage.encryptString(JSON.stringify(t)))
 }
 
 export function clearTokens(): void {
   if (existsSync(TOKEN_PATH)) writeFileSync(TOKEN_PATH, Buffer.alloc(0))
+}
+
+/**
+ * Sign out: forget the stored sign-in here, then ask Google to cancel it too, so the saved token
+ * would be useless even if a copy of it survived somewhere. The local copy goes first and always;
+ * Google being unreachable does not keep the person signed in.
+ */
+export async function signOut(): Promise<void> {
+  const stored = loadTokens()
+  clearTokens()
+  const token = stored?.refreshToken ?? stored?.accessToken
+  if (!token) return
+  try {
+    await fetch('https://oauth2.googleapis.com/revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token }).toString(),
+      signal: AbortSignal.timeout(8000),
+    })
+  } catch {
+    // Offline or slow: the local sign-in is already gone, which is what the person asked for.
+  }
 }
 
 /**

@@ -15,6 +15,7 @@ vi.mock('electron', () => ({
   shell: { openExternal: vi.fn() },
   safeStorage: {
     isEncryptionAvailable: () => true,
+    getSelectedStorageBackend: () => 'gnome_libsecret',
     encryptString: (s: string) => Buffer.from(s, 'utf8'),
     decryptString: (b: Buffer) => b.toString('utf8'),
   },

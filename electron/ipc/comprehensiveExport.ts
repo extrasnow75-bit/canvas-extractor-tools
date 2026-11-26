@@ -125,10 +125,14 @@ async function headingLinks(docId: string, docUrl: string, order: Array<{ id: st
     if (attempt > 0) await wait(1500 * attempt)
     try {
       const headings = await readHeading2Ids(docId)
+      const found = matchHeadings(order, headings)
+      // A retry that found no more than the last read will not find more on the next: a title
+      // that never matches (blank, or changed by Google) should not cost every remaining wait.
+      const stalled = lastError === null && attempt > 0 && found.size <= matched.size
       headingCount = headings.length
-      matched = matchHeadings(order, headings)
+      matched = found
       lastError = null
-      if (matched.size === order.length) break
+      if (matched.size === order.length || stalled) break
     } catch (err) {
       lastError = err
     }
@@ -223,7 +227,7 @@ export async function handleComprehensivePlan(
   if (notReady) return { ok: false, message: notReady }
 
   const cancel = beginJob(args.jobId)
-  const ref: CourseRef = { ...parsed, token: args.token, cancel }
+  const ref: CourseRef = { ...parsed, token: args.token, cancel, memo: new Map() }
   try {
     // The course's settings, its content list (only when the picker was used) and its rubrics
     // (only to know whether a whole-course run makes a rubrics document), side by side.
@@ -309,7 +313,7 @@ export async function handleComprehensiveBuild(
   }
 
   const cancel = beginJob(args.jobId)
-  const ref: CourseRef = { ...parsed, token: args.token, cancel }
+  const ref: CourseRef = { ...parsed, token: args.token, cancel, memo: new Map() }
   const progress = makeProgressReporter(e, args.jobId)
   const unfinished: FinishingFailure[] = []
   const courseName = stored.data.courseName

@@ -36,6 +36,7 @@ import {
   collectImageFileIds,
 } from './blueprintFormat'
 import { extractionStampText } from './cleanFormat'
+import { containBody } from './htmlContain'
 import { fetchLooseItems, selectedLooseItems, LOOSE_GROUP } from './looseContent'
 
 /** What each kind of out-of-module item is called beside its name in the picker. */
@@ -196,6 +197,8 @@ async function formatBody(
   cache: FileNameCache,
 ): Promise<string> {
   if (!html) return formatCanvasBody(html, ref.baseUrl)
+  // Close anything the author left open, so it cannot spill into the items after this one.
+  html = containBody(html)
 
   // Bounded like every other Canvas call. The id count comes from author-controlled HTML,
   // so an unbounded fan-out here would put an arbitrary number of authenticated requests in
@@ -247,7 +250,7 @@ async function renderModuleItem(
   switch (item.type) {
     case 'Page': {
       const page = await canvasGetOne<CanvasPage>(
-        `/courses/${ref.courseId}/pages/${item.page_url}`,
+        `/courses/${ref.courseId}/pages/${encodeURIComponent(item.page_url ?? '')}`,
         ref,
       )
       return {
