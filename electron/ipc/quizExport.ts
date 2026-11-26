@@ -47,20 +47,41 @@ interface CanvasQuiz {
   quiz_type: string
 }
 
-interface CanvasQuestion {
+export interface CanvasQuestion {
   id: number
   question_type: string
   question_text: string
   points_possible: number
   answers?: CanvasAnswer[]
+  /** Matching only: the wrong choices offered on the right-hand side, one per line. */
+  matching_answer_incorrect_matches?: string | null
 }
 
-interface CanvasAnswer {
+export interface CanvasAnswer {
   id: number
   text?: string
   html?: string
   weight: number
+  /** Fill in multiple blanks: which blank this accepted answer is for. */
+  blank_id?: string
+  /** Matching: the two sides of one pair. */
+  left?: string
+  right?: string
+  /** Numerical: how the accepted answer is given. */
+  numerical_answer_type?: 'exact_answer' | 'range_answer' | 'precision_answer'
+  exact?: number
+  margin?: number
+  start?: number
+  end?: number
+  approximate?: number
+  precision?: number
 }
+
+/**
+ * Question types whose every listed answer is an accepted, correct answer in Canvas: each answer
+ * Canvas lists for a fill-in-the-blank or numerical question scores full marks.
+ */
+const ALL_LISTED_CORRECT = new Set(['short_answer_question', 'fill_in_multiple_blanks_question', 'numerical_question'])
 
 // Matches the set used by the existing quiz extractor
 const SUPPORTED_TYPES = new Set([
@@ -97,6 +118,8 @@ function isSurvey(quizType: string): boolean {
 
 function allWeightsEqualAndAmbiguous(answers: CanvasAnswer[], questionType: string): boolean {
   if (questionType === 'multiple_answers_question') return false
+  // Every accepted answer to these is correct, so equal scores are expected, not ambiguous.
+  if (ALL_LISTED_CORRECT.has(questionType)) return false
   if (answers.length <= 1) return false
   const first = answers[0].weight
   return answers.every((a) => a.weight === first)
@@ -106,6 +129,23 @@ function answerText(answer: CanvasAnswer): string {
   if (answer.text?.trim()) return answer.text.trim()
   if (answer.html?.trim()) return stripHtml(answer.html)
   return ''
+}
+
+/** A number as Canvas stores it, without trailing noise: 5, 0.25, -3. */
+function num(n: number | undefined): string {
+  return n === undefined || n === null ? '?' : String(Number(n))
+}
+
+/** A numerical question's accepted answer, in words: "5 (± 0.5)", "between 1 and 3". */
+function numericalText(a: CanvasAnswer): string {
+  switch (a.numerical_answer_type) {
+    case 'range_answer':
+      return `between ${num(a.start)} and ${num(a.end)}`
+    case 'precision_answer':
+      return `${num(a.approximate)} (to ${num(a.precision)} significant digits)`
+    default:
+      return a.margin ? `${num(a.exact)} (± ${num(a.margin)})` : num(a.exact)
+  }
 }
 
 /** One line of quiz text as a tight paragraph (preserves internal line breaks). */
@@ -126,7 +166,7 @@ function spacer(): string {
  *   *a) Correct      ← asterisk = correct
  *    b) Wrong
  */
-function formatQuestion(
+export function formatQuestion(
   question: CanvasQuestion,
   num: number,
   suppressCorrect: boolean,
@@ -140,14 +180,31 @@ function formatQuestion(
   out.push(line(`Points: ${points}`))
   out.push(line(`${num}) ${qText}`))
 
-  if (qType !== 'essay_question') {
+  if (qType === 'matching_question') {
+    // Canvas keeps each pair's two sides in separate fields; the main text is empty. Each pair is
+    // the right answer, so none carries an asterisk.
+    const answers = question.answers ?? []
+    answers.forEach((ans, idx) => {
+      const left = (ans.left ?? answerText(ans)).trim()
+      const right = (ans.right ?? '').trim()
+      out.push(line(`${indexToLetter(idx)}) ${left} = ${right}`))
+    })
+    const extras = (question.matching_answer_incorrect_matches ?? '')
+      .split('\n')
+      .map((t) => t.trim())
+      .filter(Boolean)
+    if (extras.length > 0) out.push(line(`Extra choices that match nothing: ${extras.join('; ')}`))
+  } else if (qType !== 'essay_question') {
     const answers = question.answers ?? []
     const hideAsterisks = suppressCorrect || allWeightsEqualAndAmbiguous(answers, qType)
+    // Several blanks: say which blank each accepted answer fills, as Canvas groups them.
+    const blanks = new Set(answers.map((a) => a.blank_id).filter(Boolean))
     answers.forEach((ans, idx) => {
       const letter = indexToLetter(idx)
-      const text = answerText(ans)
+      const text = qType === 'numerical_question' ? numericalText(ans) : answerText(ans)
+      const blank = blanks.size > 1 && ans.blank_id ? `[${ans.blank_id}] ` : ''
       const correct = !hideAsterisks && ans.weight > 0
-      out.push(line(`${correct ? '*' : ''}${letter}) ${text}`))
+      out.push(line(`${correct ? '*' : ''}${letter}) ${blank}${text}`))
     })
   }
 
