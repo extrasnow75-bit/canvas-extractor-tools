@@ -187,9 +187,13 @@ export async function buildQuizzesHtml(
   selectedIds?: Set<string> | null,
   cancel?: CancelToken | null,
   progress?: ProgressReporter | null,
+  /** Linked extraction only: the line saying how much of the course this document holds. */
+  scopeFor?: (shown: number, total: number) => string,
 ): Promise<{
   html: string
   courseName: string
+  /** The line scopeFor gave, when given. */
+  scope?: string
   classicCount: number
   newQuizCount: number
   /** Each quiz's id, in the order its Heading 2 appears in the document. */
@@ -214,6 +218,8 @@ export async function buildQuizzesHtml(
     parts.push(`<p style="font-family:${FONT};"><a href="${url}">${url}</a></p>`)
     parts.push(`<p style="font-family:${FONT};">${escapeHtml(extractionStampText())}</p>`)
   }
+  const scope = scopeFor?.(quizzes.length, allQuizzes.length)
+  if (scope) parts.push(`<p style="font-family:${FONT};"><b>${escapeHtml(scope)}</b></p>`)
 
   let done = 0
   progress?.(0, quizzes.length)
@@ -285,6 +291,7 @@ export async function buildQuizzesHtml(
   })
 
   return {
+    scope,
     html: htmlDocument(`${course.name} Quiz Questions`, parts),
     courseName: course.name,
     classicCount,

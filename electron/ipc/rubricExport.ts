@@ -333,9 +333,13 @@ export async function buildRubricsHtml(
   selectedIds?: Set<string> | null,
   cancel?: CancelToken | null,
   progress?: ProgressReporter | null,
+  /** Linked extraction only: the line saying how much of the course this document holds. */
+  scopeFor?: (shown: number, total: number) => string,
 ): Promise<{
   html: string
   courseName: string
+  /** The line scopeFor gave, when given. */
+  scope?: string
   count: number
   /** Each rubric's id and title, in the order its Heading 2 appears in the document. */
   order: Array<{ id: string; title: string }>
@@ -353,6 +357,8 @@ export async function buildRubricsHtml(
     parts.push(`<p style="font-family:${FONT};"><a href="${url}">${url}</a></p>`)
     parts.push(`<p style="font-family:${FONT};">${escapeHtml(extractionStampText())}</p>`)
   }
+  const scope = scopeFor?.(list.length, allList.length)
+  if (scope) parts.push(`<p style="font-family:${FONT};"><b>${escapeHtml(scope)}</b></p>`)
 
   progress?.(0, list.length)
 
@@ -384,6 +390,7 @@ export async function buildRubricsHtml(
   })
 
   return {
+    scope,
     html: htmlDocument(`${course.name} Rubrics`, parts, LANDSCAPE_PAGE),
     courseName: course.name,
     count: list.length,

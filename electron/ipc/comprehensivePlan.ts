@@ -29,12 +29,42 @@ export const PER_ITEM_KEYS: ReadonlySet<string> = new Set([
   'reply_finalized',
 ])
 
-/** The short tab-name prefixes the Settings tables tool already uses. */
-export const KIND_PREFIX: Readonly<Record<string, string>> = {
-  Assignment: 'A',
-  Discussion: 'D',
-  'Classic Quiz': 'CQ',
-  'New Quiz': 'NQ',
+/**
+ * The type as it reads after a tab name, added only when two tabs would otherwise share a name:
+ * "Course Questions" and "Course Questions (Discussion)". Keep in step with KIND_WORD in
+ * src/components/comprehensiveReview.ts.
+ */
+export const KIND_WORD: Readonly<Record<string, string>> = {
+  Assignment: 'Assignment',
+  Discussion: 'Discussion',
+  'Classic Quiz': 'Quiz',
+  'New Quiz': 'New Quiz',
+}
+
+/**
+ * Each type's tab colour at the bottom of the Sheet, as six hex digits: course settings black,
+ * assignments red, discussions blue and quizzes the yellow of the quiz tool's icon.
+ */
+export const KIND_COLOR: Readonly<Record<string, string>> = {
+  'Course Settings': '000000',
+  Assignment: 'EA4335',
+  Discussion: '4285F4',
+  'Classic Quiz': 'FBBC05',
+  'New Quiz': 'FBBC05',
+}
+
+/**
+ * A tab name not yet in `used`. A name already taken gets its type added ("Course Questions
+ * (Discussion)"); only if that is taken too does it fall back to a number. Records the result.
+ */
+export function uniqueTabName(kind: string, name: string, used: Set<string>): string {
+  const trimmed = name.replace(/\s+/g, ' ').trim()
+  const word = KIND_WORD[kind]
+  if (word && used.has(trimmed.slice(0, TAB_NAME_LIMIT).trim().toLowerCase())) {
+    const suffix = ` (${word})`
+    return safeTabTitle(`${trimmed.slice(0, TAB_NAME_LIMIT - suffix.length).trim()}${suffix}`, used, TAB_NAME_LIMIT)
+  }
+  return safeTabTitle(trimmed, used, TAB_NAME_LIMIT)
 }
 
 /**
@@ -167,17 +197,12 @@ export function proposeName(labels: string[]): string {
   return common.join(' ')
 }
 
-function withPrefix(kind: string, name: string): string {
-  const prefix = KIND_PREFIX[kind]
-  return prefix ? `${prefix} - ${name}` : name
-}
-
 /**
  * A lone item's tab name, rebuilt from the item's title: the tab's own title was already cut to
  * Excel's 31 characters by the Settings tables code.
  */
 function fullName(tab: SettingsTab, item: PlanItem): string {
-  return tab.source?.kind === 'course' || !tab.source ? tab.title : withPrefix(item.kind, item.label)
+  return tab.source?.kind === 'course' || !tab.source ? tab.title : item.label
 }
 
 /**
@@ -193,7 +218,7 @@ export function proposePlan(tabs: SettingsTab[], combine: boolean): Plan {
   if (!combine) {
     return {
       items,
-      tabs: tabs.map((t, i) => ({ id: `t${i}`, kind: t.template.kind, name: safeTabTitle(fullName(t, items[i]), used, TAB_NAME_LIMIT), itemKeys: [items[i].key] })),
+      tabs: tabs.map((t, i) => ({ id: `t${i}`, kind: t.template.kind, name: uniqueTabName(t.template.kind, fullName(t, items[i]), used), itemKeys: [items[i].key] })),
       near: [],
     }
   }
@@ -217,9 +242,8 @@ export function proposePlan(tabs: SettingsTab[], combine: boolean): Plan {
 
   const planTabs: PlanTab[] = groups.map((g, gi) => {
     const kind = tabs[g[0]].template.kind
-    const name =
-      g.length === 1 ? fullName(tabs[g[0]], items[g[0]]) : withPrefix(kind, proposeName(g.map((i) => items[i].label)))
-    return { id: `t${gi}`, kind, name: safeTabTitle(name, used, TAB_NAME_LIMIT), itemKeys: g.map((i) => items[i].key) }
+    const name = g.length === 1 ? fullName(tabs[g[0]], items[g[0]]) : proposeName(g.map((i) => items[i].label))
+    return { id: `t${gi}`, kind, name: uniqueTabName(kind, name, used), itemKeys: g.map((i) => items[i].key) }
   })
 
   const near: NearMatch[] = []
@@ -246,9 +270,9 @@ export interface MergedTab {
   linkedRows: Array<{ row: number; text: string; links: Array<{ start: number; end: number; uri: string }> }>
 }
 
-/** Strip the kind prefix a tab name carries, for the A1 heading. */
+/** A tab name without the type added to tell it from a same-named tab, for the A1 heading. */
 export function headingName(tabName: string): string {
-  return tabName.replace(/^(A|D|CQ|NQ) - /, '')
+  return tabName.replace(/ \((Assignment|Discussion|Quiz|New Quiz)\)$/, '')
 }
 
 /**

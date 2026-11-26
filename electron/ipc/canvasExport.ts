@@ -433,6 +433,8 @@ export async function buildContentHtml(
   cssBorders = true,
   /** Comprehensive extraction only: turns each "Link to settings tab" into a link to its tab. */
   settingsLink?: SettingsLinkLookup,
+  /** Linked extraction only: the line saying how much of the course this document holds. */
+  scope?: string,
 ): Promise<{ html: string; courseName: string; moduleCount: number }> {
   const course = await canvasGetOne<CanvasCourse>(
     `/courses/${ref.courseId}?include[]=syllabus_body`,
@@ -451,6 +453,7 @@ export async function buildContentHtml(
     const url = escapeHtml(`${ref.baseUrl}/courses/${ref.courseId}`)
     parts.push(`<p style="font-family:${FONT};"><a href="${url}">${url}</a></p>`)
     parts.push(`<p style="font-family:${FONT};">${escapeHtml(extractionStampText())}</p>`)
+    if (scope) parts.push(`<p style="font-family:${FONT};"><b>${escapeHtml(scope)}</b></p>`)
   }
 
   // Front page (home), unless the person left it out in the picker

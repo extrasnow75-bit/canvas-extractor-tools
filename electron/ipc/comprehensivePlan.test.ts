@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { differences, fingerprint, mergeGroup, plural, proposeName, proposePlan, headingName, matchHeadings } from './comprehensivePlan'
+import { differences, fingerprint, mergeGroup, plural, proposeName, proposePlan, headingName, matchHeadings, uniqueTabName, KIND_COLOR } from './comprehensivePlan'
 import type { SettingsTab } from './settingsExport'
 import { ASSIGNMENT_TEMPLATE, CLASSIC_QUIZ_TEMPLATE, COURSE_SETTINGS_TEMPLATE } from './settingsTemplates'
 import type { CellValue } from './settingsMapping'
@@ -89,8 +89,8 @@ describe('proposePlan', () => {
     const plan = proposePlan([course, ...quizzes, odd], true)
     expect(plan.tabs.map((t) => [t.name, t.itemKeys])).toEqual([
       ['Course Settings', ['course-settings']],
-      ['CQ - Module Quizzes', ['quiz-1', 'quiz-2', 'quiz-3']],
-      ['CQ - Final Exam', ['quiz-9']],
+      ['Module Quizzes', ['quiz-1', 'quiz-2', 'quiz-3']],
+      ['Final Exam', ['quiz-9']],
     ])
   })
 
@@ -104,7 +104,7 @@ describe('proposePlan', () => {
 
   it('gives every item its own tab when combining is off', () => {
     const plan = proposePlan([course, ...quizzes], false)
-    expect(plan.tabs.map((t) => t.name)).toEqual(['Course Settings', 'CQ - Module 1 Quiz', 'CQ - Module 2 Quiz', 'CQ - Module 3 Quiz'])
+    expect(plan.tabs.map((t) => t.name)).toEqual(['Course Settings', 'Module 1 Quiz', 'Module 2 Quiz', 'Module 3 Quiz'])
     expect(plan.near).toEqual([])
   })
 
@@ -156,9 +156,13 @@ describe('mergeGroup', () => {
 })
 
 describe('headingName', () => {
-  it('drops the kind prefix', () => {
-    expect(headingName('CQ - Module Quizzes')).toBe('Module Quizzes')
+  it('drops the type added to tell two same-named tabs apart', () => {
+    expect(headingName('Course Questions (Discussion)')).toBe('Course Questions')
     expect(headingName('Course Settings')).toBe('Course Settings')
+  })
+
+  it('leaves a bracket that is part of the title', () => {
+    expect(headingName('Assignment Text Entry (Journal)')).toBe('Assignment Text Entry (Journal)')
   })
 })
 
@@ -224,11 +228,35 @@ describe('tab name length', () => {
     const t = asgn(5, long, {})
     t.title = `A - ${long}`.slice(0, 31)
     const plan = proposePlan([t], true)
-    expect(plan.tabs[0].name).toBe(`A - ${long}`)
+    expect(plan.tabs[0].name).toBe(long)
   })
 
   it('cuts a name longer than 60 characters', () => {
     const plan = proposePlan([asgn(6, 'x'.repeat(80), {})], true)
     expect(plan.tabs[0].name.length).toBe(60)
+  })
+})
+
+describe('uniqueTabName', () => {
+  it('adds the type only to the second of two same-named tabs', () => {
+    const used = new Set<string>()
+    expect(uniqueTabName('Assignment', 'Course Questions', used)).toBe('Course Questions')
+    expect(uniqueTabName('Discussion', 'Course Questions', used)).toBe('Course Questions (Discussion)')
+  })
+
+  it('falls back to a number when the typed name is taken too', () => {
+    const used = new Set<string>()
+    uniqueTabName('Discussion', 'Intro', used)
+    uniqueTabName('Discussion', 'Intro', used)
+    expect(uniqueTabName('Discussion', 'Intro', used)).toBe('Intro (Discussion) (2)')
+  })
+})
+
+describe('KIND_COLOR', () => {
+  it('colours course settings black, assignments red, discussions blue and quizzes yellow', () => {
+    expect(KIND_COLOR['Course Settings']).toBe('000000')
+    expect(KIND_COLOR.Assignment).toBe('EA4335')
+    expect(KIND_COLOR.Discussion).toBe('4285F4')
+    expect(KIND_COLOR['Classic Quiz']).toBe('FBBC05')
   })
 })

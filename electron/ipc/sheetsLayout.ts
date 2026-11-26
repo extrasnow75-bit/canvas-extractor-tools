@@ -264,7 +264,7 @@ export function ruleRows(rows: TemplateRow[], values: Map<string, CellValue>): n
  * googleSheets.ts, so the exact requests can be asserted in tests.
  */
 
-function apiColor(hex: string): { red: number; green: number; blue: number } {
+export function apiColor(hex: string): { red: number; green: number; blue: number } {
   return {
     red: parseInt(hex.slice(0, 2), 16) / 255,
     green: parseInt(hex.slice(2, 4), 16) / 255,
@@ -404,8 +404,12 @@ export interface ExtractionInfo {
   courseUrl: string
   /** "November 16, 2026, 3:05 AM MST" — when the extraction ran. */
   when: string
-  /** The other files made in the same run (the comprehensive extraction), each linked. */
+  /** The other files made in the same run (the linked extraction), each linked. */
   files?: Array<{ label: string; name: string; url: string }>
+  /** Linked extraction: "whole course", or which settings tables and how many of the course's. */
+  scope?: string
+  /** For a partial linked extraction, the item titles the Sheet covers, one per line. */
+  included?: string[]
 }
 
 export const INFO_TAB_TITLE = 'Extraction Info'
@@ -437,6 +441,8 @@ export function infoTabRows(info: ExtractionInfo): unknown[] {
     pair('Course', info.courseName),
     pair('Canvas course', info.courseUrl, info.courseUrl),
     pair('Extracted', info.when),
+    ...(info.scope ? [{ values: [text('Scope', { bold: true }), text(info.scope, { bold: true })] }] : []),
+    ...(info.included && info.included.length > 0 ? [pair('Includes', info.included.join('\n'))] : []),
     ...(info.files ?? []).map((f) => pair(f.label, f.name, f.url)),
   ]
 }

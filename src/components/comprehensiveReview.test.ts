@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { moveItem, renameProblem, type ReviewTab } from './comprehensiveReview'
+import { freeName, moveItem, renameProblem, type ReviewTab } from './comprehensiveReview'
 import type { PlanItem } from '../types'
 
 const items = new Map<string, PlanItem>([
@@ -10,9 +10,9 @@ const items = new Map<string, PlanItem>([
 ])
 
 const tabs: ReviewTab[] = [
-  { id: 'quiz', kind: 'Classic Quiz', name: 'CQ - Module Quizzes', itemKeys: ['q1', 'q2'] },
-  { id: 'm8', kind: 'Classic Quiz', name: 'CQ - Module 8 Quiz', itemKeys: ['q8'] },
-  { id: 'essay', kind: 'Assignment', name: 'A - Essay', itemKeys: ['a1'] },
+  { id: 'quiz', kind: 'Classic Quiz', name: 'Module Quizzes', itemKeys: ['q1', 'q2'] },
+  { id: 'm8', kind: 'Classic Quiz', name: 'Module 8 Quiz', itemKeys: ['q8'] },
+  { id: 'essay', kind: 'Assignment', name: 'Essay', itemKeys: ['a1'] },
 ]
 
 describe('moveItem', () => {
@@ -27,13 +27,19 @@ describe('moveItem', () => {
 
   it('gives an item its own tab, named after it, next to the one it left', () => {
     const { tabs: next, openId } = moveItem(tabs, 'q2', 'own', items, 'n1')
-    expect(next.map((t) => t.name)).toEqual(['CQ - Module Quizzes', 'CQ - Module 2 Quiz', 'CQ - Module 8 Quiz', 'A - Essay'])
+    expect(next.map((t) => t.name)).toEqual(['Module Quizzes', 'Module 2 Quiz', 'Module 8 Quiz', 'Essay'])
     expect(openId).toBe('n1')
   })
 
   it('starts a new tab', () => {
     const { tabs: next } = moveItem(tabs, 'q1', 'new', items, 'n1')
-    expect(next.find((t) => t.id === 'n1')).toEqual({ id: 'n1', kind: 'Classic Quiz', name: 'CQ - New tab', itemKeys: ['q1'] })
+    expect(next.find((t) => t.id === 'n1')).toEqual({ id: 'n1', kind: 'Classic Quiz', name: 'New tab', itemKeys: ['q1'] })
+  })
+
+  it('names a second new tab so it does not clash with the first', () => {
+    const first = moveItem(tabs, 'q1', 'new', items, 'n1').tabs
+    const { tabs: next } = moveItem(first, 'q2', 'new', items, 'n2')
+    expect(next.find((t) => t.id === 'n2')?.name).toBe('New tab (Quiz)')
   })
 
   it('refuses to put an item in a tab of another kind', () => {
@@ -44,7 +50,7 @@ describe('moveItem', () => {
 describe('renameProblem', () => {
   it('blocks an empty or duplicate name', () => {
     expect(renameProblem({ ...tabs[0], name: '  ' }, tabs)?.blocking).toBe(true)
-    expect(renameProblem({ ...tabs[0], name: 'a - essay' }, tabs)?.blocking).toBe(true)
+    expect(renameProblem({ ...tabs[0], name: 'ESSAY' }, tabs)?.blocking).toBe(true)
   })
 
   it('warns, without blocking, about a long name or refused characters', () => {
@@ -54,5 +60,22 @@ describe('renameProblem', () => {
 
   it('accepts a good name', () => {
     expect(renameProblem({ ...tabs[0], name: 'CQ - Weekly Quizzes' }, tabs)).toBeNull()
+  })
+})
+
+describe('freeName', () => {
+  const taken: ReviewTab[] = [{ id: 'a', kind: 'Assignment', name: 'Course Questions', itemKeys: ['x'] }]
+
+  it('keeps a name nobody has', () => {
+    expect(freeName('Discussion', 'Introductions', taken)).toBe('Introductions')
+  })
+
+  it('adds the type to a name already taken', () => {
+    expect(freeName('Discussion', 'Course Questions', taken)).toBe('Course Questions (Discussion)')
+  })
+
+  it('numbers it when the typed name is taken too', () => {
+    const more = [...taken, { id: 'b', kind: 'Discussion', name: 'Course Questions (Discussion)', itemKeys: ['y'] }]
+    expect(freeName('Discussion', 'Course Questions', more)).toBe('Course Questions (Discussion) 2')
   })
 })

@@ -424,20 +424,27 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             </div>
           </Section>
 
-          <Section id="comprehensive" title="Comprehensive extraction (prototype)">
+          <Section id="comprehensive" title="Linked extraction (prototype)">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-2">
               <p className="text-sm text-gray-600">
                 Makes four Google files in one run, linked to each other: the quiz questions document, the rubrics
                 document, the settings tables Sheet, and the course content document. In the content document, each “Link
                 to settings tab” opens that item’s tab. On the settings tabs, the Quiz Questions row links to the quiz’s
                 heading in the questions document, and the Link to Rubric row links to the rubric’s heading in the rubrics
-                document.
+                document. The Sheet’s tabs are coloured by type: course settings black, assignments red, discussions blue
+                and quizzes yellow.
               </p>
               <p className="text-sm text-gray-600">
-                With <span className="font-bold">Combine items with identical settings</span> on, items whose settings all
-                match share one tab. A row that differs between the items on a tab, such as Points, lists each item’s value.
-                The options are under Advanced options. With the review option on, you can rename tabs, move items between them, and decide on near matches before
-                anything is made.
+                Use the arrow beside the start button to choose specific pages, assignments, discussions and quizzes. Only
+                the settings tables, quizzes and rubrics that belong to them are made, and each file says at the top that it
+                holds selected items only, and how many of the course’s total.
+              </p>
+              <p className="text-sm text-gray-600">
+                Before anything is made, you choose how to arrange the settings tabs.{' '}
+                <span className="font-bold">Group matching settings</span> puts items whose settings all match on one tab;
+                a row that differs between them, such as Points, lists each item’s value.{' '}
+                <span className="font-bold">One tab per item</span> gives every assignment, discussion and quiz its own
+                tab. Under Advanced you can rename tabs, move items between them, and decide on near matches.
               </p>
               <p className="text-sm text-gray-600">
                 This is a prototype for trying out with QA and Build. It needs Google sign-in and has no local-copy option.

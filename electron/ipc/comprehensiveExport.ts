@@ -37,8 +37,9 @@ import { applyDueHeaderBorders, applyToolChips, readHeading2Ids } from './google
 import { verifySignIn } from './googleAuth'
 import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './googleMessages'
 import { finishingTouchNote, type FinishingFailure } from './finishingTouches'
-import { headingName, itemKeyOf, matchHeadings, mergeGroup, proposePlan, TAB_NAME_LIMIT, type Plan } from './comprehensivePlan'
+import { headingName, itemKeyOf, KIND_COLOR, matchHeadings, mergeGroup, proposePlan, TAB_NAME_LIMIT, type Plan, type PlanTab } from './comprehensivePlan'
 import { safeTabTitle } from './settingsExport'
+import { isPartial, linkedFileName, scopeLine } from './linkedScope'
 
 const BAD_URL = 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345'
 
@@ -47,6 +48,10 @@ interface StoredPlan {
   data: SettingsData
   /** Content picker keys, or null for the whole course. */
   contentIds: string[] | null
+  /** How many content items were chosen, of how many in the course, when the picker left some out. */
+  contentScope: { shown: number; total: number } | null
+  /** Settings-bearing items in the whole course, before the picker's selection was applied. */
+  settingsTotal: number
   proposed: Plan
 }
 
@@ -54,7 +59,7 @@ interface StoredPlan {
 const plans = new Map<string, StoredPlan>()
 
 export type ComprehensivePlanResult =
-  | ({ ok: true; planId: string; courseName: string } & Plan)
+  | ({ ok: true; planId: string; courseName: string; separate: PlanTab[] } & Plan)
   | { ok: false; message: string; cancelled?: boolean }
 
 export type ComprehensiveBuildResult =
@@ -160,7 +165,13 @@ function describes(tab: SettingsTab, type: string, id: number): boolean {
 
 export async function handleComprehensivePlan(
   e: IpcMainInvokeEvent,
-  args: { courseUrl: string; token: string; selectedIds?: string[]; combine: boolean; jobId?: string },
+  args: {
+    courseUrl: string
+    token: string
+    selectedIds?: string[]
+    contentScope?: { shown: number; total: number }
+    jobId?: string
+  },
 ): Promise<ComprehensivePlanResult> {
   const parsed = parseCourseUrl(args.courseUrl)
   if (!parsed) return { ok: false, message: BAD_URL }
@@ -171,16 +182,26 @@ export async function handleComprehensivePlan(
   const ref: CourseRef = { ...parsed, token: args.token, cancel }
   try {
     const data = await buildSettingsData(ref, null, cancel, makeProgressReporter(e, args.jobId))
+    const settingsTotal = data.tabs.filter((t) => t.source?.kind !== 'course').length
     if (args.selectedIds) {
       const chosen = await selectedContent(ref, new Set(args.selectedIds))
       data.tabs = data.tabs.filter(
         (t) => t.source?.kind === 'course' || chosen.some((c) => describes(t, c.type, c.id)),
       )
     }
-    const proposed = proposePlan(data.tabs, args.combine)
+    // Both arrangements, so the review step can switch between them without asking Canvas again.
+    const proposed = proposePlan(data.tabs, true)
+    const separate = proposePlan(data.tabs, false).tabs
     const planId = randomUUID()
-    plans.set(planId, { courseUrl: args.courseUrl, data, contentIds: args.selectedIds ?? null, proposed })
-    return { ok: true, planId, courseName: data.courseName, ...proposed }
+    plans.set(planId, {
+      courseUrl: args.courseUrl,
+      data,
+      contentIds: args.selectedIds ?? null,
+      contentScope: args.contentScope ?? null,
+      settingsTotal,
+      proposed,
+    })
+    return { ok: true, planId, courseName: data.courseName, ...proposed, separate }
   } catch (err) {
     if (isCancellation(err)) return { ok: false, message: 'Stopped. Nothing was made.', cancelled: true }
     throw err
@@ -201,7 +222,7 @@ export async function handleComprehensiveBuild(
 ): Promise<ComprehensiveBuildResult> {
   const stored = plans.get(args.planId)
   if (!stored || stored.courseUrl !== args.courseUrl) {
-    return { ok: false, message: 'This review is out of date. Start the comprehensive extraction again.' }
+    return { ok: false, message: 'This review is out of date. Start the linked extraction again.' }
   }
   const parsed = parseCourseUrl(args.courseUrl)
   if (!parsed) return { ok: false, message: BAD_URL }
@@ -219,13 +240,13 @@ export async function handleComprehensiveBuild(
     for (const key of tab.itemKeys) {
       const t = byKey.get(key)
       if (!t || seen.has(key) || t.template.kind !== kind) {
-        return { ok: false, message: 'The reviewed tabs do not match the course. Start the comprehensive extraction again.' }
+        return { ok: false, message: 'The reviewed tabs do not match the course. Start the linked extraction again.' }
       }
       seen.add(key)
     }
   }
   if (seen.size !== byKey.size) {
-    return { ok: false, message: 'Some items were left out of every tab. Start the comprehensive extraction again.' }
+    return { ok: false, message: 'Some items were left out of every tab. Start the linked extraction again.' }
   }
 
   const cancel = beginJob(args.jobId)
@@ -234,6 +255,16 @@ export async function handleComprehensiveBuild(
   const unfinished: FinishingFailure[] = []
   const courseName = stored.data.courseName
 
+  // Whether the picker left anything out. Each file then counts its own kind against the course.
+  const partial = stored.contentScope !== null
+  const settingsItems = stored.data.tabs.filter((t) => t.source?.kind !== 'course')
+  const settingsScope = scopeLine('settings tables', settingsItems.length, stored.settingsTotal, partial)
+  const contentScope = stored.contentScope
+    ? scopeLine('items', stored.contentScope.shown, stored.contentScope.total, true)
+    : scopeLine('items', 0, 0, false)
+  const settingsName = linkedFileName(courseName, 'Settings Tables', isPartial(settingsScope))
+  const contentName = linkedFileName(courseName, 'Course Content', isPartial(contentScope))
+
   try {
     progress?.(0, 4)
 
@@ -241,13 +272,17 @@ export async function handleComprehensiveBuild(
     const quizIds = stored.data.tabs.map((t) => t.source?.quizId).filter((id): id is number => id != null)
     const quizLinks = new Map<number, string>()
     let quizzesLink: string | undefined
+    let quizzesName = ''
     let quizHeadings: HeadingLinks | null = null
     let rubricHeadings: HeadingLinks | null = null
     if (quizIds.length > 0) {
-      const built = await buildQuizzesHtml(ref, new Set(quizIds.map(String)), cancel, null)
+      const built = await buildQuizzesHtml(ref, new Set(quizIds.map(String)), cancel, null, (shown, total) =>
+        scopeLine('quizzes', shown, total, partial),
+      )
       throwIfCancelled(cancel)
       if (built) {
-        const doc = await uploadHtmlAsDoc(built.html, `${courseName} Quiz Questions`)
+        quizzesName = linkedFileName(courseName, 'Quiz Questions', !!built.scope && isPartial(built.scope))
+        const doc = await uploadHtmlAsDoc(built.html, quizzesName)
         quizzesLink = doc.webViewLink
         try {
           quizHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
@@ -268,12 +303,16 @@ export async function handleComprehensiveBuild(
       : null
     const rubricInfo = new Map<number, { title: string; uri?: string }>()
     let rubricsLink: string | undefined
+    let rubricsName = ''
     if (!rubricIds || rubricIds.size > 0) {
-      const built = await buildRubricsHtml(ref, rubricIds, cancel, null)
+      const built = await buildRubricsHtml(ref, rubricIds, cancel, null, (shown, total) =>
+        scopeLine('rubrics', shown, total, partial),
+      )
       throwIfCancelled(cancel)
       if (built) {
         for (const r of built.order) rubricInfo.set(Number(r.id), { title: r.title })
-        const doc = await uploadHtmlAsDoc(built.html, `${courseName} Rubrics`)
+        rubricsName = linkedFileName(courseName, 'Rubrics', !!built.scope && isPartial(built.scope))
+        const doc = await uploadHtmlAsDoc(built.html, rubricsName)
         rubricsLink = doc.webViewLink
         try {
           rubricHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
@@ -319,15 +358,18 @@ export async function handleComprehensiveBuild(
       courseUrl: `${ref.baseUrl}/courses/${ref.courseId}`,
       when: extractionStampText().replace(/^Extracted /, ''),
       files: [
-        ...(quizzesLink ? [{ label: 'Quiz questions', name: `${courseName} Quiz Questions`, url: quizzesLink }] : []),
-        ...(rubricsLink ? [{ label: 'Rubrics', name: `${courseName} Rubrics`, url: rubricsLink }] : []),
+        ...(quizzesLink ? [{ label: 'Quiz questions', name: quizzesName, url: quizzesLink }] : []),
+        ...(rubricsLink ? [{ label: 'Rubrics', name: rubricsName, url: rubricsLink }] : []),
       ],
+      scope: settingsScope,
+      included: isPartial(settingsScope) ? settingsItems.map((t) => t.source?.label ?? t.title) : undefined,
     }
     const sheet = await createSettingsSpreadsheet(
       { courseName, tabs, containsAccessCode: stored.data.containsAccessCode },
-      `${courseName} Settings Tables`,
+      settingsName,
       linkedCells,
       info,
+      (index) => KIND_COLOR[tabs[index].template.kind],
     )
     const tabUrl = (index: number) => `https://docs.google.com/spreadsheets/d/${sheet.id}/edit#gid=${sheet.sheetIds[index]}`
     progress?.(3, 4)
@@ -346,8 +388,9 @@ export async function handleComprehensiveBuild(
         const index = tabOfKey.get(itemKeyOf(stored.data.tabs[i], i))
         return index === undefined ? undefined : tabUrl(index)
       },
+      contentScope,
     )
-    const content = await uploadHtmlAsDoc(built.html, `${courseName} — Comprehensive Course Content Extraction`)
+    const content = await uploadHtmlAsDoc(built.html, contentName)
     try {
       await applyDueHeaderBorders(content.id)
     } catch (err) {
@@ -363,7 +406,7 @@ export async function handleComprehensiveBuild(
       try {
         await updateInfoTab(sheet.id, sheet.infoSheetId, {
           ...info,
-          files: [{ label: 'Course content', name: `${courseName} — Comprehensive Course Content Extraction`, url: content.webViewLink }, ...(info.files ?? [])],
+          files: [{ label: 'Course content', name: contentName, url: content.webViewLink }, ...(info.files ?? [])],
         })
       } catch (err) {
         unfinished.push({ missing: 'the link to the content document on the Sheet’s Extraction Info tab', error: err })

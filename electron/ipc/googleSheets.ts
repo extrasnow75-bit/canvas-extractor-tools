@@ -12,6 +12,7 @@ import {
   valueCellA1,
   sheetsFormatRequests,
   validationRuns,
+  apiColor,
   type ExtractionInfo,
 } from './sheetsLayout'
 import { apiNotEnabledMessage } from './googleSheetsErrors'
@@ -86,6 +87,8 @@ export async function createSettingsSpreadsheet(
   linkedCells: LinkedCell[] = [],
   /** When given, an Extraction Info tab goes first: the course, its address and when it was extracted. */
   info?: ExtractionInfo,
+  /** The colour of each data tab's label at the bottom of the Sheet, as six hex digits, or none. */
+  tabColor?: (index: number) => string | undefined,
 ): Promise<{ id: string; webViewLink: string; sheetIds: number[]; infoSheetId?: number }> {
   const accessToken = await getAccessToken()
 
@@ -95,7 +98,10 @@ export async function createSettingsSpreadsheet(
       properties: { title },
       sheets: [
         ...(info ? [{ properties: { title: infoTitle(data), gridProperties: { columnCount: 2 } } }] : []),
-        ...data.tabs.map((tab) => ({ properties: { title: tab.title } })),
+        ...data.tabs.map((tab, i) => {
+          const color = tabColor?.(i)
+          return { properties: { title: tab.title, ...(color ? { tabColorStyle: { rgbColor: apiColor(color) } } : {}) } }
+        }),
       ],
     }),
   })) as { spreadsheetId: string; spreadsheetUrl: string; sheets: SheetsApiSheet[] }

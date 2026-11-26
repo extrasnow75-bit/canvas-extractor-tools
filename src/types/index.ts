@@ -149,7 +149,8 @@ declare global {
           courseUrl: string
           token: string
           selectedIds?: string[]
-          combine: boolean
+          /** Set when the picker left items out: how many it chose, of how many in the course. */
+          contentScope?: { shown: number; total: number }
           jobId?: string
         }): Promise<ComprehensivePlanResult>
         comprehensiveBuild(args: {
@@ -210,7 +211,7 @@ export type ListModulesResult =
   | { ok: true; modules: Array<{ id: string; name: string; itemCount: number }> }
   | { ok: false; message: string }
 
-/** The comprehensive extraction's proposed settings tabs (electron/ipc/comprehensivePlan.ts). */
+/** The linked extraction's proposed settings tabs (electron/ipc/comprehensivePlan.ts). */
 export interface PlanItem {
   key: string
   label: string
@@ -228,7 +229,17 @@ export interface NearMatch {
   diffs: Array<{ label: string; here: string; there: string }>
 }
 export type ComprehensivePlanResult =
-  | { ok: true; planId: string; courseName: string; items: PlanItem[]; tabs: PlanTab[]; near: NearMatch[] }
+  | {
+      ok: true
+      planId: string
+      courseName: string
+      items: PlanItem[]
+      /** Items with matching settings grouped. */
+      tabs: PlanTab[]
+      near: NearMatch[]
+      /** One tab per item. */
+      separate: PlanTab[]
+    }
   | { ok: false; message: string; cancelled?: boolean }
 export type ComprehensiveBuildResult =
   | { ok: true; message: string; links: { content: string; settings: string; quizzes?: string; rubrics?: string }; tabCount: number }

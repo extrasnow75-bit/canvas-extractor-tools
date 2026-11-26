@@ -17,10 +17,25 @@ export interface ReviewTab {
  */
 export const TAB_TITLE_LIMIT = 60
 
-const PREFIX: Record<string, string> = { Assignment: 'A', Discussion: 'D', 'Classic Quiz': 'CQ', 'New Quiz': 'NQ' }
+/** Keep in step with KIND_WORD in electron/ipc/comprehensivePlan.ts. */
+const KIND_WORD: Record<string, string> = { Assignment: 'Assignment', Discussion: 'Discussion', 'Classic Quiz': 'Quiz', 'New Quiz': 'New Quiz' }
 
-function prefixed(kind: string, name: string): string {
-  return PREFIX[kind] ? `${PREFIX[kind]} - ${name}` : name
+/**
+ * A name no other tab has: the name itself, then with the type added ("Course Questions
+ * (Discussion)"), then numbered.
+ */
+export function freeName(kind: string, name: string, tabs: ReviewTab[]): string {
+  const taken = new Set(tabs.map((t) => t.name.trim().toLowerCase()))
+  const fit = (base: string, suffix = '') => `${base.slice(0, TAB_TITLE_LIMIT - suffix.length).trim()}${suffix}`
+  const plain = fit(name.trim())
+  if (!taken.has(plain.toLowerCase())) return plain
+  const word = KIND_WORD[kind]
+  const typed = word ? fit(name.trim(), ` (${word})`) : plain
+  if (!taken.has(typed.toLowerCase())) return typed
+  for (let n = 2; ; n++) {
+    const numbered = fit(typed, ` ${n}`)
+    if (!taken.has(numbered.toLowerCase())) return numbered
+  }
 }
 
 /**
@@ -43,7 +58,7 @@ export function moveItem(
   let openId = target
   if (target === 'own' || target === 'new') {
     openId = newId
-    const name = prefixed(item.kind, target === 'own' ? item.label : 'New tab').slice(0, TAB_TITLE_LIMIT).trim()
+    const name = freeName(item.kind, target === 'own' ? item.label : 'New tab', next)
     const at = next.findIndex((t) => t.id === from.id) + 1
     next = [...next.slice(0, at), { id: newId, kind: item.kind, name, itemKeys: [itemKey] }, ...next.slice(at)]
   } else {
