@@ -103,6 +103,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   const [tabs, setTabs] = useState<ReviewTab[]>([])
   const [openTabs, setOpenTabs] = useState<Set<string>>(new Set())
   const seq = useRef(0)
+  // The course the item list is being loaded for, so a list that arrives after the course
+  // changed is dropped rather than shown for the new course.
+  const listCourse = useRef(courseUrl)
 
   const reviewRef = useRef<HTMLDivElement>(null)
   const resultRef = useRef<HTMLDivElement>(null)
@@ -111,6 +114,20 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
     const s = phase === 'planning' || phase === 'building' ? 'running' : phase === 'review' ? 'idle' : phase
     onStatusChange?.(TOOL_ID, s)
   }, [phase, onStatusChange])
+
+  // Everything chosen or proposed so far belongs to one course. When the course changes, the item
+  // list, selection, review and result go back to the start. A run in progress is left alone: its
+  // progress and Stop button must survive an edit to the course field, and it finishes on its own.
+  useEffect(() => {
+    listCourse.current = courseUrl
+    setPickerOpen(false)
+    setItems(null)
+    setItemsError(null)
+    setLoadingItems(false)
+    setSelected(new Set())
+    setPlanId(null)
+    setPhase((p) => (p === 'planning' || p === 'building' ? p : 'idle'))
+  }, [courseUrl])
 
   useEffect(() => {
     if (startedAt === null) return
@@ -152,18 +169,26 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   async function openPicker() {
     setPickerOpen((o) => !o)
     if (items || loadingItems) return
+    await loadItems()
+  }
+
+  /** Load the course's items, or load them again after the course was changed in Canvas. */
+  async function loadItems() {
+    const forCourse = courseUrl
     setLoadingItems(true)
     setItemsError(null)
     try {
-      const res = await window.api.canvas.listItems({ tool: 'content', courseUrl, token })
+      const res = await window.api.canvas.listItems({ tool: 'content', courseUrl: forCourse, token })
+      if (listCourse.current !== forCourse) return
       if (res.ok && res.items) {
         setItems(res.items)
         setSelected(new Set(res.items.filter((i) => i.group !== LOOSE_GROUP).map((i) => i.id)))
       } else setItemsError(res.message ?? 'Could not load the items.')
     } catch (err) {
+      if (listCourse.current !== forCourse) return
       setItemsError(err instanceof Error ? err.message : 'Could not load the items.')
     } finally {
-      setLoadingItems(false)
+      if (listCourse.current === forCourse) setLoadingItems(false)
     }
   }
 
@@ -756,6 +781,13 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                   <span role="status" className="text-[11px] text-gray-600 tabular-nums ml-auto mr-2">
                     {selected.size} of {items.length} selected
                   </span>
+                  <button
+                    onClick={() => void loadItems()}
+                    title="Load the list again after changing the course in Canvas. Your ticks are reset."
+                    className="text-xs font-bold text-blue-700 underline hover:text-blue-900 rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+                  >
+                    Reload list
+                  </button>
                   <button
                     onClick={() => setSelected(selected.size === items.length ? new Set() : new Set(items.map((i) => i.id)))}
                     className="text-xs font-bold text-blue-700 underline hover:text-blue-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
