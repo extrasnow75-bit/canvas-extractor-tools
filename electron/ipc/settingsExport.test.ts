@@ -11,6 +11,7 @@ import {
   sheetsFormatRequests,
   validationRuns,
 } from './sheetsLayout'
+import { hyperlinkFormula } from './sheetsLayout'
 import { apiNotEnabledMessage } from './googleSheetsErrors'
 import {
   ASSIGNMENT_TEMPLATE,
@@ -546,7 +547,12 @@ describe('template style annotations', () => {
       for (const r of t.rows) {
         if (r.link) {
           expect(r.kind, `${t.kind}: ${r.key}`).toBe('text')
-          expect(r.link).toMatch(/^https:\/\/docs\.google\.com\//)
+          // Through Google's account chooser, to a copy of a template Doc, with no account
+          // number baked in.
+          expect(r.link).toMatch(/^https:\/\/accounts\.google\.com\/AccountChooser\?continue=https%3A%2F%2Fdocs\.google\.com%2Fdocument%2Fd%2F/)
+          expect(decodeURIComponent(r.link!)).not.toMatch(/\/u\/\d+\//)
+          // And the Sheet accepts it as a link.
+          expect(hyperlinkFormula(r.link!, 'Template')).not.toBeNull()
         }
       }
     }

@@ -372,8 +372,13 @@ export function withoutHeading(uri: string): string {
   return uri.replace(/#heading=.*$/, '')
 }
 
-/** Only addresses this app builds itself: a Google Doc, optionally at a heading. */
-const SAFE_DOC_LINK = /^https:\/\/docs\.google\.com\/document\/(u\/\d+\/)?d\/[A-Za-z0-9_-]+\/(edit|copy)(\?[A-Za-z0-9_.=&-]*)?(#heading=[A-Za-z0-9_.-]+)?$/
+/**
+ * Only addresses this app builds itself: a Google Doc, optionally at a heading, or Google's account
+ * chooser leading to a copy of a template Doc. Neither can contain a quote, so neither can break out
+ * of the formula.
+ */
+const SAFE_DOC_LINK =
+  /^(https:\/\/docs\.google\.com\/document\/(u\/\d+\/)?d\/[A-Za-z0-9_-]+\/(edit|copy)(\?[A-Za-z0-9_.=&-]*)?(#heading=[A-Za-z0-9_.-]+)?|https:\/\/accounts\.google\.com\/AccountChooser\?continue=https%3A%2F%2Fdocs\.google\.com%2Fdocument%2Fd%2F[A-Za-z0-9_-]+%2F(edit|copy))$/
 
 /**
  * The formula for a value cell that links to a Google Doc heading: =HYPERLINK("address", "text").

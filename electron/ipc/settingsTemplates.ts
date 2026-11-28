@@ -1,4 +1,17 @@
+
+
 /**
+ * A link that asks which Google account to use before opening a template, with the option to add
+ * another, then makes a copy of the template in that account. Without it, Google picks an account
+ * itself, which is the wrong one for someone signed in to a personal and a work account.
+ */
+export function chooseAccountThen(url: string): string {
+  return `https://accounts.google.com/AccountChooser?continue=${encodeURIComponent(url)}`
+}
+
+/** The template quiz and rubric documents, copied into the account the person chooses. */
+const QUIZ_TEMPLATE_LINK = chooseAccountThen('https://docs.google.com/document/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/copy')
+const RUBRIC_TEMPLATE_LINK = chooseAccountThen('https://docs.google.com/document/d/1SLe2r_QUNrkU6Ovt7tWpH5V5woVhhdnPmkF6WxfVzbc/copy')/**
  * The five Boise State eCampus "Settings Table" tabs, transcribed from
  * "Template Settings Tables.xlsx" — one vertical label/value form per Canvas item type,
  * plus a course-wide tab. Row order and label text match the source workbook exactly, so
@@ -204,7 +217,7 @@ export const ASSIGNMENT_TEMPLATE: SettingsTemplate = {
   rows: [
     { label: 'Points', key: 'Points', kind: 'text', style: 'primary', default: 'XX' },
     { label: 'Rubric', key: 'Rubric', kind: 'dropdown', style: 'primary', options: ['Yes', 'No'], default: 'Choose from dropdown' },
-    { label: 'Link to Rubric', key: 'link_to_rubric', kind: 'text', link: 'https://docs.google.com/document/d/1SLe2r_QUNrkU6Ovt7tWpH5V5woVhhdnPmkF6WxfVzbc/copy', default: 'Template Rubrics' },
+    { label: 'Link to Rubric', key: 'link_to_rubric', kind: 'text', link: RUBRIC_TEMPLATE_LINK, default: 'Template Rubrics' },
     {
       label: 'Check when settings below are finalized:',
       key: 'finalized',
@@ -313,7 +326,7 @@ export const DISCUSSION_TEMPLATE: SettingsTemplate = {
     { label: 'Points Possible', key: 'Points Possible', kind: 'text', style: 'primary', default: 'xx' },
     { label: 'Rubric', key: 'Rubric', kind: 'dropdown', style: 'primary', options: ['Yes', 'No'], default: 'Choose from dropdown' },
     { label: 'Use Rubric for Grading', key: 'Use Rubric for Grading', kind: 'checkbox', style: 'muted', default: false },
-    { label: 'Link to Rubric', key: 'link_to_rubric', kind: 'text', link: 'https://docs.google.com/document/d/1SLe2r_QUNrkU6Ovt7tWpH5V5woVhhdnPmkF6WxfVzbc/copy', default: 'Template Rubrics' },
+    { label: 'Link to Rubric', key: 'link_to_rubric', kind: 'text', link: RUBRIC_TEMPLATE_LINK, default: 'Template Rubrics' },
     {
       label: 'Check when settings below are finalized:',
       key: 'finalized',
@@ -427,7 +440,7 @@ export const CLASSIC_QUIZ_TEMPLATE: SettingsTemplate = {
       default: false,
     },
     { label: 'Questions', key: 'questions_header', kind: 'note', style: 'section', default: '' },
-    { label: 'Quiz Questions', key: 'quiz_questions', kind: 'text', style: 'primary', link: 'https://docs.google.com/document/u/2/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/copy', default: 'Template Quiz' },
+    { label: 'Quiz Questions', key: 'quiz_questions', kind: 'text', style: 'primary', link: QUIZ_TEMPLATE_LINK, default: 'Template Quiz' },
     {
       label: 'Do quiz questions need to be in a specific order? ',
       key: 'question_order',
@@ -514,7 +527,7 @@ export const NEW_QUIZ_TEMPLATE: SettingsTemplate = {
       default: false,
     },
     { label: 'Questions', key: 'questions_header', kind: 'note', style: 'section', default: '' },
-    { label: 'Quiz Questions', key: 'quiz_questions', kind: 'text', style: 'primary', link: 'https://docs.google.com/document/u/2/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/copy', default: 'Template Quiz' },
+    { label: 'Quiz Questions', key: 'quiz_questions', kind: 'text', style: 'primary', link: QUIZ_TEMPLATE_LINK, default: 'Template Quiz' },
     {
       label: 'Do quiz questions need to be in a specific order?',
       key: 'question_order',
