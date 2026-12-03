@@ -142,33 +142,55 @@ export function plural(word: string): string {
   return `${word}s`
 }
 
+/** Small words that make a poor start or end for a group name. */
+const EDGE_WORDS = new Set(['a', 'an', 'and', 'the', 'of', 'for', 'to', 'in', 'on', 'with', 'or'])
+
+/** The words two titles share, in order, wherever they appear (longest common subsequence). */
+function sharedWords(a: string[], b: string[]): string[] {
+  const key = (w: string) => w.toLowerCase()
+  const len: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      len[i][j] = key(a[i]) === key(b[j]) ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1])
+    }
+  }
+  const out: string[] = []
+  let i = 0
+  let j = 0
+  while (i < a.length && j < b.length) {
+    if (key(a[i]) === key(b[j])) {
+      out.push(a[i])
+      i++
+      j++
+    } else if (len[i + 1][j] >= len[i][j + 1]) i++
+    else j++
+  }
+  return out
+}
+
 /**
- * A name for a group of items, from the words their titles share. "Module 1 Quiz" … "Module 7
- * Quiz" gives "Module Quizzes"; "Lab Report 1" … "Lab Report 4" gives "Lab Reports". When the
- * titles share no words, the first title and a count: "Project #1: Checkpoint 1 and 4 more".
- * It is only a starting point — the person renames it before anything is made.
+ * A name for a group of items, from the words all their titles share, in order, wherever they
+ * appear. Numbers and punctuation are left out. "Module 1 Quiz" … "Module 7 Quiz" gives "Module
+ * Quizzes"; "1.06 Video Discussion: Class Introductions - Replies" and "1.08 Discussion: Bird
+ * Behavior - Replies" give "Discussion Replies". When the titles share no words, the first title
+ * and a count: "Project #1: Checkpoint 1 and 4 more". It is only a starting point — the person
+ * renames it before anything is made.
  */
 export function proposeName(labels: string[]): string {
   if (labels.length === 0) return 'Untitled'
   if (labels.length === 1) return labels[0]
-  const words = labels.map((l) => l.trim().split(/\s+/).filter(Boolean))
-  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-  const shortest = Math.min(...words.map((w) => w.length))
-
-  let pre = 0
-  while (pre < shortest && words.every((w) => same(w[pre], words[0][pre]))) pre++
-  let suf = 0
-  while (
-    suf < shortest - pre &&
-    words.every((w) => same(w[w.length - 1 - suf], words[0][words[0].length - 1 - suf]))
+  const words = labels.map((l) =>
+    l
+      .trim()
+      .split(/\s+/)
+      .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+      .filter((w) => HAS_LETTER.test(w)),
   )
-    suf++
-
-  const common = [...words[0].slice(0, pre), ...words[0].slice(words[0].length - suf)]
-    .map((w) => w.replace(/[:\-–—#,]+$/, ''))
-    .filter((w) => HAS_LETTER.test(w))
+  let common = words.slice(1).reduce((acc, w) => sharedWords(acc, w), words[0])
+  while (common.length > 0 && EDGE_WORDS.has(common[0].toLowerCase())) common = common.slice(1)
+  while (common.length > 0 && EDGE_WORDS.has(common[common.length - 1].toLowerCase())) common = common.slice(0, -1)
   if (common.length === 0) return `${labels[0]} and ${labels.length - 1} more`
-  common[common.length - 1] = plural(common[common.length - 1])
+  common = [...common.slice(0, -1), plural(common[common.length - 1])]
   return common.join(' ')
 }
 

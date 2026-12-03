@@ -47,6 +47,19 @@ describe('proposeName', () => {
     expect(proposeName(['Project #1: Checkpoint', 'Project #2: Checkpoint'])).toBe('Project Checkpoints')
   })
 
+  it('finds shared words anywhere in the titles, not only at the start and end', () => {
+    expect(
+      proposeName([
+        '1.06 Video Discussion: Class Introductions - Replies',
+        '1.08 Discussion: Bird Behavior and Adaptations - Replies',
+      ]),
+    ).toBe('Discussion Replies')
+  })
+
+  it('does not start or end a name with a small word', () => {
+    expect(proposeName(['Rivers and Lakes', 'Mountains and Valleys'])).toBe('Rivers and Lakes and 1 more')
+  })
+
   it('returns a lone title unchanged', () => {
     expect(proposeName(['Final Exam'])).toBe('Final Exam')
   })

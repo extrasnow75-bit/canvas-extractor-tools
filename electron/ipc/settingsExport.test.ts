@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import ExcelJS from 'exceljs'
-import { buildSettingsWorkbook, resolveItems, safeTabTitle, SettingsData } from './settingsExport'
+import { blankTemplateTabs, buildSettingsWorkbook, resolveItems, safeTabTitle, SettingsData, withBlankTemplates } from './settingsExport'
 import {
   FONT,
   PALETTE,
@@ -124,6 +124,42 @@ describe('buildSettingsWorkbook', () => {
     // checkbox above it — so column A round-trips as an empty string, not a missing cell.
     expect(sheet.getCell(`A${minutes}`).value).toBe('')
     expect(sheet.getCell(`B${minutes}`).value).toBe('45 minutes')
+  })
+})
+
+describe('blank template tabs', () => {
+  it('adds the four blank templates, in order, with no course settings template', () => {
+    const tabs = blankTemplateTabs([])
+    expect(tabs.map((t) => t.title)).toEqual(['Assignment Template', 'Discussion Template', 'Classic Quiz Template', 'New Quiz Template'])
+    expect(tabs.map((t) => t.template)).toEqual([ASSIGNMENT_TEMPLATE, DISCUSSION_TEMPLATE, CLASSIC_QUIZ_TEMPLATE, NEW_QUIZ_TEMPLATE])
+    expect(tabs.every((t) => t.values.size === 0 && t.source === undefined)).toBe(true)
+    expect(tabs[0].heading).toBe('[Assignment name] Settings Table')
+  })
+
+  it('numbers a template whose name a course tab already uses', () => {
+    expect(blankTemplateTabs(['assignment template'])[0].title).toBe('Assignment Template (2)')
+  })
+
+  it('puts them after the course tabs in the Excel copy, with starting values', async () => {
+    const data: SettingsData = {
+      courseName: 'Biology',
+      containsAccessCode: false,
+      tabs: [{ template: ASSIGNMENT_TEMPLATE, title: 'A - Essay', heading: 'Essay Settings Table', values: new Map() }],
+    }
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load((await buildSettingsWorkbook(withBlankTemplates(data))) as unknown as ArrayBuffer)
+    expect(workbook.worksheets.map((w) => w.name)).toEqual([
+      'A - Essay',
+      'Assignment Template',
+      'Discussion Template',
+      'Classic Quiz Template',
+      'New Quiz Template',
+    ])
+    const sheet = workbook.getWorksheet('Classic Quiz Template')!
+    const row = CLASSIC_QUIZ_TEMPLATE.rows.findIndex((r) => r.key === 'quiz_questions') + 2
+    expect(sheet.getCell(`B${row}`).text).toBe('Template Quiz')
+    expect(sheet.properties.tabColor).toEqual({ argb: 'FF9AA0A6' })
+    expect(workbook.getWorksheet('A - Essay')!.properties.tabColor).toBeUndefined()
   })
 })
 

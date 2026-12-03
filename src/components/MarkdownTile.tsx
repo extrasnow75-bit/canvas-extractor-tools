@@ -329,9 +329,10 @@ export function MarkdownTile({ label, description, icon, tileBg, courseUrl, toke
                   <button
                     onClick={() => void loadModules()}
                     disabled={modulesLoading}
+                    aria-describedby={`${TOOL_ID}-refresh-note`}
                     className="text-xs font-bold text-blue-600 underline hover:text-blue-800 disabled:text-gray-500 disabled:no-underline rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
                   >
-                    Reload list (resets ticks)
+                    Refresh from Canvas
                   </button>
                   <button
                     onClick={() => setSelected(everyModule ? new Set() : new Set(modules.map((m) => m.id)))}
@@ -340,6 +341,9 @@ export function MarkdownTile({ label, description, icon, tileBg, courseUrl, toke
                     Toggle all
                   </button>
                 </div>
+                <p id={`${TOOL_ID}-refresh-note`} className="text-[11px] text-gray-600 mb-1">
+                  “Refresh from Canvas” loads the list again from Canvas and resets your ticks.
+                </p>
                 <p className="text-xs text-gray-600 mb-1.5">
                   Only the chosen modules and what they hold are written. The syllabus is always written. Links to anything left out keep their Canvas addresses.
                 </p>

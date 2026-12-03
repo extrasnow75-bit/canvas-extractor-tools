@@ -108,7 +108,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   const [lastRun, setLastRun] = useState<{ courseName: string; links: Links } | null>(null)
   const [courseName, setCourseName] = useState('')
   const [files, setFiles] = useState<{ quizzes: boolean; rubrics: boolean }>({ quizzes: true, rubrics: true })
-  // What the item list's status line says to screen readers: loading, an error, or a reload.
+  // What the item list's status line says to screen readers: loading, an error, or a refresh.
   const [listStatus, setListStatus] = useState('')
   // A control to move focus to once the screen has redrawn, after the one that had it went away.
   const [focusNext, setFocusNext] = useState<string | null>(null)
@@ -221,14 +221,14 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
     const forCourse = courseUrl
     setLoadingItems(true)
     setItemsError(null)
-    setListStatus(reload ? 'Reloading the list…' : 'Loading the items…')
+    setListStatus(reload ? 'Refreshing the list from Canvas…' : 'Loading the items…')
     try {
       const res = await window.api.canvas.listItems({ tool: 'content', courseUrl: forCourse, token })
       if (listCourse.current !== forCourse) return
       if (res.ok && res.items) {
         setItems(res.items)
         setSelected(new Set(res.items.filter((i) => i.group !== LOOSE_GROUP).map((i) => i.id)))
-        setListStatus(reload ? `List reloaded: ${count(res.items.length, 'item')}. Your ticks were reset.` : `${count(res.items.length, 'item')} loaded.`)
+        setListStatus(reload ? `List refreshed from Canvas: ${count(res.items.length, 'item')}. Your ticks were reset.` : `${count(res.items.length, 'item')} loaded.`)
       } else {
         setItemsError(res.message ?? 'Could not load the items.')
         setListStatus(`Could not load the items. ${res.message ?? ''}`.trim())
@@ -911,9 +911,10 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                   <button
                     onClick={() => void loadItems(true)}
                     disabled={loadingItems}
+                    aria-describedby="comprehensive-refresh-note"
                     className="text-xs font-bold text-blue-700 underline hover:text-blue-900 disabled:text-gray-500 disabled:no-underline rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
                   >
-                    Reload list (resets ticks)
+                    Refresh from Canvas
                   </button>
                   <button
                     onClick={() => setSelected(selected.size === items.length ? new Set() : new Set(items.map((i) => i.id)))}
@@ -922,6 +923,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                     {selected.size === items.length ? 'Deselect all' : 'Select all'}
                   </button>
                 </div>
+                <p id="comprehensive-refresh-note" className="text-[11px] text-gray-600 mb-1">
+                  “Refresh from Canvas” loads the list again from Canvas and resets your ticks.
+                </p>
                 <p className="text-[11.5px] text-gray-600 mb-1.5">
                   Only the settings tables, quizzes and rubrics that belong to the items you choose are made. Course
                   Settings is always included. Each file says at the top how much of the course it holds.

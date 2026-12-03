@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { handleCanvasExport, buildContentHtml, makeProgressReporter } from './ipc/canvasExport'
 import { handleQuizExport, buildQuizzesHtml } from './ipc/quizExport'
 import { handleRubricExport, buildRubricsHtml } from './ipc/rubricExport'
-import { handleSettingsExport, buildSettingsData, ACCESS_CODE_WARNING } from './ipc/settingsExport'
+import { handleSettingsExport, buildSettingsData, withBlankTemplates, TEMPLATE_TAB_COLOR, ACCESS_CODE_WARNING } from './ipc/settingsExport'
 import { createSettingsSpreadsheet } from './ipc/googleSheets'
 import {
   parseCourseUrl,
@@ -468,11 +468,19 @@ ipcMain.handle(
         if (data.tabs.length === 0) {
           return { ok: false, message: 'No settings tables were selected.' }
         }
-        const created = await createSettingsSpreadsheet(data, `${data.courseName} Settings Tables`, [], {
-          courseName: data.courseName,
-          courseUrl: `${ref.baseUrl}/courses/${ref.courseId}`,
-          when: extractionStampText().replace(/^Extracted /, ''),
-        })
+        // The four blank template tabs go last and grey; the course's own tabs keep no colour.
+        const sheetData = withBlankTemplates(data)
+        const created = await createSettingsSpreadsheet(
+          sheetData,
+          `${data.courseName} Settings Tables`,
+          [],
+          {
+            courseName: data.courseName,
+            courseUrl: `${ref.baseUrl}/courses/${ref.courseId}`,
+            when: extractionStampText().replace(/^Extracted /, ''),
+          },
+          (index) => (sheetData.tabs[index].blankTemplate ? TEMPLATE_TAB_COLOR : undefined),
+        )
         webViewLink = created.webViewLink
         accessCodeNote = data.containsAccessCode ? ACCESS_CODE_WARNING : ''
         progress?.(data.tabs.length + 1, data.tabs.length + 1)

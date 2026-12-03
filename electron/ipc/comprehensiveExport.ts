@@ -39,7 +39,7 @@ import { verifySignIn } from './googleAuth'
 import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './googleMessages'
 import { finishingTouchNote, type FinishingFailure } from './finishingTouches'
 import { headingName, itemKeyOf, KIND_COLOR, matchHeadings, mergeGroup, proposePlan, TAB_NAME_LIMIT, type Plan, type PlanTab } from './comprehensivePlan'
-import { safeTabTitle } from './settingsExport'
+import { blankTemplateTabs, safeTabTitle, TEMPLATE_TAB_COLOR } from './settingsExport'
 import { PREFIX_KEY, prefixFor, sheetTabName } from '../../shared/linkedTabs'
 import { isPartial, ITEMS, linkedFileName, QUIZZES, RUBRICS, scopeLine, SETTINGS_TABLES } from './linkedScope'
 
@@ -422,6 +422,10 @@ export async function handleComprehensiveBuild(
       for (const row of merged.linkedRows) linkedCells.push({ tab: index, ...row })
       for (const key of reviewed.itemKeys) tabOfKey.set(key, index)
     }
+    // The blank template tabs go last. They are not course items: no content-document links point
+    // to them, and the Scope line and the tab count leave them out.
+    const courseTabCount = tabs.length
+    tabs.push(...blankTemplateTabs(used, TAB_NAME_LIMIT))
     const info: ExtractionInfo = {
       courseName,
       courseUrl: `${ref.baseUrl}/courses/${ref.courseId}`,
@@ -439,7 +443,7 @@ export async function handleComprehensiveBuild(
       settingsName,
       linkedCells,
       info,
-      (index) => KIND_COLOR[tabs[index].template.kind],
+      (index) => (tabs[index].blankTemplate ? TEMPLATE_TAB_COLOR : KIND_COLOR[tabs[index].template.kind]),
     )
     const tabUrl = (index: number) => `https://docs.google.com/spreadsheets/d/${sheet.id}/edit#gid=${sheet.sheetIds[index]}`
     progress?.(3, 4)
@@ -486,7 +490,7 @@ export async function handleComprehensiveBuild(
 
     plans.delete(args.planId)
     await openInBrowser(content.webViewLink)
-    const shared = tabs.length < stored.data.tabs.length ? ` ${stored.data.tabs.length} items share ${tabs.length} settings tabs.` : ''
+    const shared = courseTabCount < stored.data.tabs.length ? ` ${stored.data.tabs.length} items share ${courseTabCount} settings tabs.` : ''
     return {
       ok: true,
       message:
@@ -504,7 +508,7 @@ export async function handleComprehensiveBuild(
         (stored.data.containsAccessCode ? ACCESS_CODE_WARNING : '') +
         finishingTouchNote(unfinished),
       links: { content: content.webViewLink, settings: sheet.webViewLink, quizzes: quizzesLink, rubrics: rubricsLink },
-      tabCount: tabs.length,
+      tabCount: courseTabCount,
     }
   } catch (err) {
     if (isCancellation(err)) {

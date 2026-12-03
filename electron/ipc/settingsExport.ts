@@ -62,6 +62,8 @@ export interface SettingsTab {
    * to link each content-document item to its tab; the other extractions ignore it.
    */
   source?: SettingsSource
+  /** One of the blank template tabs added at the end of the Sheet (see blankTemplateTabs). */
+  blankTemplate?: boolean
 }
 
 export interface SettingsSource {
@@ -285,6 +287,33 @@ export function safeTabTitle(raw: string, used: Set<string>, maxLength = MAX_TAB
   return title
 }
 
+/** Tab colour for the blank template tabs: grey, so they read as spare forms, not course items. */
+export const TEMPLATE_TAB_COLOR = '9AA0A6'
+
+/**
+ * Four blank settings tabs — Assignment, Discussion, Classic Quiz and New Quiz — added at the end
+ * of every settings Sheet so a reviewer has a clean form to copy for a new item. Every value is
+ * the template's starting value ("XX", "Choose from dropdown", unticked), with the same
+ * formatting, dropdowns and template links. There is no Course Settings template: a course has
+ * only one. `existing` holds the titles already in the Sheet, so a course item that happens to
+ * be called "Assignment Template" keeps its name and the blank tab is numbered instead.
+ */
+export function blankTemplateTabs(existing: Iterable<string>, maxLength = MAX_TAB_TITLE): SettingsTab[] {
+  const used = new Set([...existing].map((t) => t.toLowerCase()))
+  return [ASSIGNMENT_TEMPLATE, DISCUSSION_TEMPLATE, CLASSIC_QUIZ_TEMPLATE, NEW_QUIZ_TEMPLATE].map((template) => ({
+    template,
+    title: safeTabTitle(`${template.kind} Template`, used, maxLength),
+    heading: template.heading.replace('{name}', `[${template.kind} name]`),
+    values: new Map<string, CellValue>(),
+    blankTemplate: true,
+  }))
+}
+
+/** The Sheet's tabs with the blank templates after them. */
+export function withBlankTemplates(data: SettingsData, maxLength = MAX_TAB_TITLE): SettingsData {
+  return { ...data, tabs: [...data.tabs, ...blankTemplateTabs(data.tabs.map((t) => t.title), maxLength)] }
+}
+
 async function fetchGroupLookup(ref: CourseRef): Promise<GroupNameLookup> {
   const groups = await canvasGet<CanvasAssignmentGroup>(`/courses/${ref.courseId}/assignment_groups`, ref)
   return new Map(groups.map((g) => [g.id, g.name]))
@@ -468,7 +497,10 @@ export async function buildSettingsWorkbook(data: SettingsData): Promise<Buffer>
   const workbook = new ExcelJS.Workbook()
 
   for (const tab of data.tabs) {
-    const sheet = workbook.addWorksheet(tab.title)
+    const sheet = workbook.addWorksheet(
+      tab.title,
+      tab.blankTemplate ? { properties: { tabColor: { argb: `FF${TEMPLATE_TAB_COLOR}` } } } : undefined,
+    )
     // Character widths, matching the workbook's own columns (A 38–46 wide, B 36–42).
     sheet.getColumn(1).width = 44
     sheet.getColumn(2).width = 40
@@ -538,7 +570,7 @@ export async function handleSettingsExport(
     const data = await buildSettingsData(ref, selectedIds, cancel, makeProgressReporter(event, args.jobId))
     if (data.tabs.length === 0) return { ok: false, message: 'No settings tables were selected.' }
 
-    const buffer = await buildSettingsWorkbook(data)
+    const buffer = await buildSettingsWorkbook(withBlankTemplates(data))
     await writeFile(consumeSavePath(args.savePath), buffer)
     return {
       ok: true,

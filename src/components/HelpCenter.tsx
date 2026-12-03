@@ -407,6 +407,11 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
                   local route cannot carry across.
                 </li>
               </ul>
+              <p className="text-sm text-gray-600">
+                Every settings tables Sheet, in Google or as an .xlsx file, ends with four grey tabs: blank templates for
+                an assignment, a discussion, a classic quiz and a New Quiz, with every setting at its starting value.
+                Copy one when you need a table for an item that is not in Canvas yet.
+              </p>
             </div>
 
             <div className="mt-3 p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl">
@@ -433,7 +438,8 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
                 heading in the questions document, and the Link to Rubric row links to the rubric’s heading in the rubrics
                 document. Each settings tab’s name starts with its type’s letters (A for assignment, D for discussion, CQ
                 for classic quiz, NQ for New Quiz), and the tabs are coloured by type too: course settings black, assignments
-                red, discussions blue and quizzes yellow. The Extraction Info tab repeats the key.
+                red, discussions blue and quizzes yellow. The Extraction Info tab repeats the key. The last four tabs, in grey,
+                are blank templates for an assignment, a discussion, a classic quiz and a New Quiz.
               </p>
               <p className="text-sm text-gray-600">
                 Use the arrow beside the start button (<span className="font-bold">Choose specific items</span>) to choose

@@ -837,9 +837,10 @@ export function ToolTile({
               <button
                 onClick={() => void loadItems()}
                 disabled={loadingItems}
+                aria-describedby={`${tool}-refresh-note`}
                 className="text-xs font-bold text-blue-600 underline hover:text-blue-800 disabled:text-gray-500 disabled:no-underline rounded mr-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
               >
-                Reload list (resets ticks)
+                Refresh from Canvas
               </button>
               <button
                 onClick={toggleAll}
@@ -848,6 +849,9 @@ export function ToolTile({
                 Toggle all
               </button>
             </div>
+            <p id={`${tool}-refresh-note`} className="text-[11px] text-gray-600 mb-1">
+              “Refresh from Canvas” loads the list again from Canvas and resets your ticks.
+            </p>
             {/* role="group" ties the label above to the checkboxes; without it the label was
                 merely adjacent text. Nested groups per module do the same for the module
                 headings, which were plain <p> elements with nothing pointing at them — so a
