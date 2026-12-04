@@ -35,6 +35,8 @@ export const CANVAS_LINK_HIGHLIGHT = '#00ffff'
 export const BORDER_BLUE = '#0000e7' // due-header rules (Code.gs: rgb(0, 0, 0.90588))
 export const BLACK = '#000000'
 export const FONT = 'Arial'
+/** The Blueprint's line spacing, as Google Docs writes 1.15. */
+export const BLUEPRINT_LINE_SPACING = 115
 
 /** Blueprint has no hanging/left indents — force them off, since Google Docs' named
  *  heading styles can otherwise introduce their own indentation. */

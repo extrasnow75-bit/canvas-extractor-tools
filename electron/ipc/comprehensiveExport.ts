@@ -34,7 +34,8 @@ import { createSettingsSpreadsheet, updateInfoTab, LinkedCell } from './googleSh
 import { extractionStampText } from './cleanFormat'
 import type { ExtractionInfo } from './sheetsLayout'
 import { uploadHtmlAsDoc, openInBrowser } from './googleDrive'
-import { applyDueHeaderBorders, applyToolChips, readHeading2Ids } from './googleDocs'
+import { applyDueHeaderBorders, applyLineSpacing, applyToolChips, assignHeadingIds, readHeading2Ids } from './googleDocs'
+import { BLUEPRINT_LINE_SPACING } from './blueprintFormat'
 import { verifySignIn } from './googleAuth'
 import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './googleMessages'
 import { finishingTouchNote, type FinishingFailure } from './finishingTouches'
@@ -348,6 +349,11 @@ export async function handleComprehensiveBuild(
         const doc = await uploadHtmlAsDoc(built.html, quizzesName)
         quizzesLink = doc.webViewLink
         try {
+          await assignHeadingIds(doc.id)
+        } catch (err) {
+          unfinished.push({ missing: 'the links to each heading in the quiz questions document', error: err })
+        }
+        try {
           quizHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
           for (const [id, url] of quizHeadings.links) quizLinks.set(Number(id), url)
         } catch (err) {
@@ -377,6 +383,11 @@ export async function handleComprehensiveBuild(
         rubricsName = linkedFileName(courseName, 'Rubrics', !!built.scope && isPartial(built.scope))
         const doc = await uploadHtmlAsDoc(built.html, rubricsName)
         rubricsLink = doc.webViewLink
+        try {
+          await assignHeadingIds(doc.id)
+        } catch (err) {
+          unfinished.push({ missing: 'the links to each heading in the rubrics document', error: err })
+        }
         try {
           rubricHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
           for (const [id, url] of rubricHeadings.links) rubricInfo.get(Number(id))!.uri = url
@@ -465,6 +476,17 @@ export async function handleComprehensiveBuild(
       contentScope,
     )
     const content = await uploadHtmlAsDoc(built.html, contentName)
+    // Heading ids first: it rewrites each heading's settings, which the passes below then add to.
+    try {
+      await assignHeadingIds(content.id)
+    } catch (err) {
+      unfinished.push({ missing: 'the links to each heading in the content document', error: err })
+    }
+    try {
+      await applyLineSpacing(content.id, BLUEPRINT_LINE_SPACING)
+    } catch (err) {
+      unfinished.push({ missing: 'the 1.15 line spacing', error: err })
+    }
     try {
       await applyDueHeaderBorders(content.id)
     } catch (err) {

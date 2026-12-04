@@ -3,6 +3,7 @@ import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, type IpcMainIn
 import { finishingTouchNote, type FinishingFailure } from './ipc/finishingTouches'
 import { listMyCourses, normalizeSite } from './ipc/courseList'
 import { extractionStampText } from './ipc/cleanFormat'
+import { BLUEPRINT_LINE_SPACING } from './ipc/blueprintFormat'
 import { isAllowedExternalUrl } from './ipc/externalUrls'
 import { join } from 'path'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
@@ -27,7 +28,7 @@ import {
 import { signIn, cancelSignIn, getStatus, signOut, verifySignIn } from './ipc/googleAuth'
 import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './ipc/googleMessages'
 import { uploadHtmlAsDoc, openInBrowser } from './ipc/googleDrive'
-import { applyDueHeaderBorders, linkContentsToHeadings, applyToolChips, applyPageBreaks } from './ipc/googleDocs'
+import { applyDueHeaderBorders, linkContentsToHeadings, applyToolChips, applyPageBreaks, assignHeadingIds, applyLineSpacing } from './ipc/googleDocs'
 import { buildCleanHtml, handleCleanExport, DEFAULT_CLEAN_OPTIONS } from './ipc/cleanExport'
 import { listItemsForTool, PickerTool } from './ipc/listItems'
 import { checkForUpdate, checkNow, RELEASES_PAGE } from './ipc/updateCheck'
@@ -545,7 +546,19 @@ ipcMain.handle(
     // part of the Blueprint spec the HTML importer can drop. Purely cosmetic, and the
     // document is already saved, so a failure here must not fail the whole extraction.
     const unfinished: FinishingFailure[] = []
+    // First, because it rewrites each heading's settings: Google gives a heading made from HTML no
+    // link id, so without this a heading link (from the outline, or the contents list) opens the top.
+    try {
+      await assignHeadingIds(id)
+    } catch (e) {
+      unfinished.push({ missing: 'the links to each heading (heading links open the top of the document)', error: e })
+    }
     if (args.tool === 'content') {
+      try {
+        await applyLineSpacing(id, BLUEPRINT_LINE_SPACING)
+      } catch (e) {
+        unfinished.push({ missing: 'the 1.15 line spacing', error: e })
+      }
       try {
         await applyDueHeaderBorders(id)
       } catch (e) {

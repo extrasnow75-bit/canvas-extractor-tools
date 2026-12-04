@@ -2,6 +2,7 @@ import { getAccessToken } from './googleAuth'
 import { googleApiMessage, googleFetch } from './googleMessages'
 import { DocsHeadingElement, planContentsLinks, planPageBreaks } from './docsContents'
 import { planToolChips, ChipElement } from './docsToolChips'
+import { planHeadingIds, planLineSpacing, HeadingIdElement } from './docsHeadingIds'
 
 /**
  * Post-pass that draws the blue horizontal rules above and below every
@@ -248,4 +249,53 @@ export async function readHeading2Ids(documentId: string): Promise<Array<{ text:
     out.push({ text, headingId: style.headingId })
   }
   return out
+}
+
+/** Read a document's body, run a planner over it and send what it plans. Returns the planner's count. */
+async function readAndUpdate(
+  documentId: string,
+  doing: string,
+  plan: (content: HeadingIdElement[]) => { requests: object[]; count: number },
+): Promise<number> {
+  const accessToken = await getAccessToken()
+  const getRes = await googleFetch(`https://docs.googleapis.com/v1/documents/${documentId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (!getRes.ok) {
+    const detail = await getRes.text().catch(() => '')
+    throw new Error(googleApiMessage('Docs', doing, getRes.status, detail))
+  }
+  const doc = (await getRes.json()) as { body?: { content?: HeadingIdElement[] } }
+  const { requests, count } = plan(doc.body?.content ?? [])
+  if (requests.length === 0) return 0
+  const updRes = await googleFetch(`https://docs.googleapis.com/v1/documents/${documentId}:batchUpdate`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requests }),
+  })
+  if (!updRes.ok) {
+    const detail = await updRes.text().catch(() => '')
+    throw new Error(googleApiMessage('Docs', doing, updRes.status, detail))
+  }
+  return count
+}
+
+/**
+ * Give every heading the id that a heading link points to (see docsHeadingIds.ts). Run it first,
+ * before the passes that style headings, because it rewrites each heading's own settings.
+ * Returns how many headings it gave an id.
+ */
+export async function assignHeadingIds(documentId: string): Promise<number> {
+  return readAndUpdate(documentId, 'making the headings linkable in the Google Doc', (content) => {
+    const { requests, headings } = planHeadingIds(content)
+    return { requests, count: headings }
+  })
+}
+
+/** Set the whole document's line spacing; 115 is the Blueprint's 1.15. */
+export async function applyLineSpacing(documentId: string, spacing: number): Promise<number> {
+  return readAndUpdate(documentId, 'setting the line spacing in the Google Doc', (content) => {
+    const requests = planLineSpacing(content, spacing)
+    return { requests, count: requests.length }
+  })
 }

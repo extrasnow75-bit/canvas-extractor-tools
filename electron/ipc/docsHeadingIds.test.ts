@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest'
+import { planHeadingIds, planLineSpacing, type HeadingIdElement } from './docsHeadingIds'
+
+const para = (start: number, text: string, style: Record<string, unknown>, textStyle: Record<string, unknown> = {}): HeadingIdElement => ({
+  startIndex: start,
+  endIndex: start + text.length,
+  paragraph: {
+    elements: [{ startIndex: start, endIndex: start + text.length, textRun: { content: text, textStyle } }],
+    paragraphStyle: style,
+  },
+})
+
+const EMPTY_BORDER = { color: {}, dashStyle: 'SOLID', padding: { unit: 'PT' }, width: { unit: 'PT' } }
+const BLUE_BORDER = { color: { color: { rgbColor: { blue: 1 } } }, dashStyle: 'SOLID', width: { magnitude: 1.5, unit: 'PT' } }
+
+describe('planHeadingIds', () => {
+  it('switches a heading without an id to normal text and back, keeping its look', () => {
+    const blue = { foregroundColor: { color: { rgbColor: { blue: 0.6 } } }, weightedFontFamily: { fontFamily: 'Arial', weight: 400 } }
+    const content = [
+      { endIndex: 1 },
+      para(1, '1.01 Quiz\n', { namedStyleType: 'HEADING_2', spaceAbove: { magnitude: 6, unit: 'PT' }, borderTop: EMPTY_BORDER, borderBottom: BLUE_BORDER }, blue),
+      para(11, 'Body\n', { namedStyleType: 'NORMAL_TEXT' }),
+    ]
+    const { requests, headings } = planHeadingIds(content)
+    expect(headings).toBe(1)
+    expect(requests).toEqual([
+      { updateParagraphStyle: { range: { startIndex: 1, endIndex: 10 }, paragraphStyle: { namedStyleType: 'NORMAL_TEXT' }, fields: 'namedStyleType' } },
+      {
+        updateParagraphStyle: {
+          range: { startIndex: 1, endIndex: 10 },
+          paragraphStyle: { namedStyleType: 'HEADING_2', spaceAbove: { magnitude: 6, unit: 'PT' }, borderBottom: BLUE_BORDER },
+          fields: 'namedStyleType,spaceAbove,borderBottom',
+        },
+      },
+      { updateTextStyle: { range: { startIndex: 1, endIndex: 11 }, textStyle: blue, fields: 'foregroundColor,weightedFontFamily' } },
+    ])
+  })
+
+  it('leaves headings that already have an id, and empty headings, alone', () => {
+    const content = [
+      para(1, 'Linked\n', { namedStyleType: 'HEADING_2', headingId: 'h.abc' }),
+      para(8, '\n', { namedStyleType: 'HEADING_3' }),
+    ]
+    expect(planHeadingIds(content)).toEqual({ requests: [], headings: 0 })
+  })
+})
+
+describe('planLineSpacing', () => {
+  it('sets the whole body to the given spacing', () => {
+    expect(planLineSpacing([{ endIndex: 1 }, para(1, 'Text\n', {})], 115)).toEqual([
+      { updateParagraphStyle: { range: { startIndex: 1, endIndex: 5 }, paragraphStyle: { lineSpacing: 115 }, fields: 'lineSpacing' } },
+    ])
+  })
+})
