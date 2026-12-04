@@ -171,10 +171,10 @@ describe('formatNewQuizQuestion', () => {
     expect(out).toEqual([
       'Points: 2',
       'Type: F (manual build)',
-      '1) The sky is [blank 1] and grass is [blank 2].',
-      '[blank 1]',
+      '1) The sky is [blank1] and grass is [blank2].',
+      '[blank1]',
       'a) blue',
-      '[blank 2]',
+      '[blank2]',
       '*a) green',
       'b) red',
     ])

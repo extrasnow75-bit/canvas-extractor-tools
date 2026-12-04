@@ -164,7 +164,7 @@ function fillBlank(entry: NewQuizEntry, n: number): { question: string; answers:
   const order = blanks.length > 0 ? blanks : values
   const many = order.length > 1
   let count = 0
-  const mark = () => (many ? `[blank ${++count}]` : '______')
+  const mark = () => (many ? `[blank${++count}]` : '______')
   // The working copy marks each blank with its answer between backticks: "The `sky` is blue."
   const working = str(scoring.working_item_body)
   const body = working
@@ -177,7 +177,7 @@ function fillBlank(entry: NewQuizEntry, n: number): { question: string; answers:
     const scored = values.find((v) => str(v.id) === id) ?? values[i] ?? {}
     const scoredData = asObject(scored.scoring_data)
     const choices = choicesOf(blank.choices)
-    const name = `blank ${i + 1}`
+    const name = `blank${i + 1}`
     if (choices.length > 0) {
       const right = str(scoredData.value)
       return { name, answers: choices.map((c) => ({ text: text(c.item_body), star: str(c.id) === right })) }
