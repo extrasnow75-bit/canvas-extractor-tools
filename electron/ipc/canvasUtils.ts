@@ -386,10 +386,21 @@ export async function canvasGet<T>(
   return remembered(ref, `list ${perPage} ${path}`, () => fetchAllPages<T>(path, ref, perPage))
 }
 
-async function fetchAllPages<T>(path: string, ref: CourseRef, perPage: number): Promise<T[]> {
+/**
+ * GET a New Quizzes API endpoint (`/api/quiz/v1…`), following pagination the same way.
+ *
+ * New Quizzes keep their questions outside the ordinary Canvas API, under their own prefix on the
+ * same Canvas address and with the same token. `path` starts after the prefix:
+ * `/courses/1/quizzes/22/items`.
+ */
+export async function quizApiGet<T>(path: string, ref: CourseRef, perPage = 100): Promise<T[]> {
+  return remembered(ref, `quiz ${perPage} ${path}`, () => fetchAllPages<T>(path, ref, perPage, '/api/quiz/v1'))
+}
+
+async function fetchAllPages<T>(path: string, ref: CourseRef, perPage: number, prefix = '/api/v1'): Promise<T[]> {
   const all: T[] = []
   let url: string | null =
-    `${ref.baseUrl}/api/v1${path}${path.includes('?') ? '&' : '?'}per_page=${perPage}`
+    `${ref.baseUrl}${prefix}${path}${path.includes('?') ? '&' : '?'}per_page=${perPage}`
 
   let pages = 0
   while (url) {

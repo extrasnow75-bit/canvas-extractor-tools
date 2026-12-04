@@ -169,8 +169,8 @@ const TOOLS = [
   },
   {
     id: 'quizzes' as const,
-    label: 'Classic quiz extraction',
-    description: 'All classic-quiz questions and answers, template-formatted HTML',
+    label: 'Quiz extraction',
+    description: 'Classic and New Quiz questions, answers and feedback, template-formatted',
     icon: <QuizIcon />,
     tileBg: '#FBBC05',
   },

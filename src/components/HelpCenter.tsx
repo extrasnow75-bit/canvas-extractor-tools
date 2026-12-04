@@ -490,7 +490,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
           <Section id="quiz-extraction" title="Quiz extraction">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-3">
               <div>
-                <h4 className="text-sm font-black text-gray-900 mb-2">Supported question types</h4>
+                <h4 className="text-sm font-black text-gray-900 mb-2">Classic Quizzes: supported question types</h4>
                 <ul className="list-disc list-inside space-y-1 text-sm text-gray-600">
                   <li>Multiple Choice</li>
                   <li>Multiple Answer (select all that apply)</li>
@@ -508,21 +508,30 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
               </div>
 
               <div className="pt-3 border-t border-gray-200">
-                <h4 className="text-sm font-black text-gray-900 mb-1">Feedback</h4>
+                <h4 className="text-sm font-black text-gray-900 mb-1">New Quizzes</h4>
                 <p className="text-sm text-gray-600">
-                  Feedback written in Canvas comes out word for word under its question, labelled in bold red: General
-                  feedback, Correct answer feedback, Incorrect answer feedback, and feedback for a single answer choice
-                  (“Feedback for answer b:”).
+                  New Quizzes come out in the same document, in the same format as Classic Quizzes: multiple choice,
+                  multiple answer, true/false, essay, file upload, matching, fill in the blank, numeric and formula. Question
+                  kinds that Classic Quizzes do not have are marked with red build-note tags:
+                </p>
+                <ul className="list-disc list-inside space-y-1 text-sm text-gray-600 mt-2">
+                  <li><span className="font-bold text-red-600">[ordering]</span> the items, numbered in their correct order</li>
+                  <li><span className="font-bold text-red-600">[categorization]</span> each <span className="font-bold text-red-600">[category: Name]</span> with its items, and any items under <span className="font-bold text-red-600">[no category]</span></li>
+                  <li><span className="font-bold text-red-600">[hot spot]</span> the question and its image. The correct area is drawn on the image in Canvas, so check it there.</li>
+                  <li><span className="font-bold text-red-600">[stimulus]</span> a reading passage, followed by its questions</li>
+                </ul>
+                <p className="text-sm text-gray-600 mt-2">
+                  Questions stored in item banks cannot be read, so a red line under the quiz says how many were left out.
+                  If Canvas will not hand over a New Quiz's questions at all, the document says so under that quiz.
                 </p>
               </div>
 
               <div className="pt-3 border-t border-gray-200">
-                <h4 className="text-sm font-black text-gray-900 mb-1">New Quizzes</h4>
+                <h4 className="text-sm font-black text-gray-900 mb-1">Feedback</h4>
                 <p className="text-sm text-gray-600">
-                  Quizzes built with Canvas's New Quizzes engine cannot be extracted — Canvas
-                  provides no public API for their question content. These quizzes still appear
-                  in the document, flagged as unsupported, so nothing goes missing without
-                  saying so.
+                  Feedback written in Canvas comes out word for word under its question, labelled in bold red: General
+                  feedback, Correct answer feedback, Incorrect answer feedback, and feedback for a single answer choice
+                  (“Feedback for answer b:”). This works for Classic and New Quizzes.
                 </p>
               </div>
             </div>

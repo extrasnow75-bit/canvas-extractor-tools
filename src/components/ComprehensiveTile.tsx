@@ -39,7 +39,7 @@ export const ComprehensiveIcon = () => (
 )
 
 const STEPS = [
-  { file: 'quizzes', title: 'Quiz questions doc', detail: 'Each quiz heading is recorded so the Sheet can link to it.', skipped: 'Skipped: no classic quizzes in this extraction.' },
+  { file: 'quizzes', title: 'Quiz questions doc', detail: 'Each quiz heading is recorded so the Sheet can link to it.', skipped: 'Skipped: no quizzes in this extraction.' },
   { file: 'rubrics', title: 'Rubrics doc', detail: 'Each rubric heading is recorded so the Sheet can link to it.', skipped: 'Skipped: no rubrics in this extraction.' },
   { file: 'settings', title: 'Settings tables Sheet', detail: 'Tabs link to their quiz questions and rubrics.', skipped: '' },
   { file: 'content', title: 'Content doc', detail: 'Each item’s settings link (such as “Module 1 Quiz Settings Tab”) opens its tab.', skipped: '' },
@@ -421,7 +421,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             <span className="text-[10px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#0033a0] text-white">PROTOTYPE</span>
           </div>
           <p className="text-xs text-gray-600 mt-0.5">
-            Content, settings tables, classic quizzes, and rubrics → up to four Google files, linked to each other
+            Content, settings tables, quizzes, and rubrics → up to four Google files, linked to each other
           </p>
         </div>
         <span className="text-[10px] font-black tracking-wide px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 flex-shrink-0">

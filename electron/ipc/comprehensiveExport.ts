@@ -27,7 +27,7 @@ import {
 } from './canvasUtils'
 import { buildContentHtml, itemKey, makeProgressReporter, readContentList, CanvasModuleItem } from './canvasExport'
 import { LOOSE_GROUP } from './looseContent'
-import { buildQuizzesHtml } from './quizExport'
+import { buildQuizzesHtml, newQuizKey } from './quizExport'
 import { buildRubricsHtml } from './rubricExport'
 import { buildSettingsData, SettingsData, SettingsTab, ACCESS_CODE_WARNING } from './settingsExport'
 import { createSettingsSpreadsheet, updateInfoTab, LinkedCell } from './googleSheets'
@@ -222,6 +222,21 @@ function describes(tab: SettingsTab, type: string, id: number): boolean {
   return false
 }
 
+/**
+ * The key the quiz questions document knows a tab's quiz by (see QuizRef in quizExport.ts): a New
+ * Quiz by its assignment, a Classic Quiz by its quiz id. Undefined for a tab that is not a quiz.
+ */
+export function quizKeyOf(tab: SettingsTab): string | undefined {
+  const s = tab.source
+  if (!s) return undefined
+  if (s.kind === 'newquiz') {
+    if (s.assignmentId != null) return newQuizKey(s.assignmentId)
+    return s.quizId != null ? String(s.quizId) : undefined
+  }
+  if (s.kind === 'quiz' && s.quizId != null) return String(s.quizId)
+  return undefined
+}
+
 export async function handleComprehensivePlan(
   e: IpcMainInvokeEvent,
   args: {
@@ -261,7 +276,7 @@ export async function handleComprehensivePlan(
       )
     }
     const files: PlannedFiles = {
-      quizzes: data.tabs.some((t) => t.source?.quizId != null),
+      quizzes: data.tabs.some((t) => quizKeyOf(t) != null),
       rubrics: selection?.partial ? data.tabs.some((t) => t.source?.rubricId != null) : courseRubrics.length > 0,
     }
     // Both arrangements, so the review step can switch between them without asking Canvas again.
@@ -345,14 +360,14 @@ export async function handleComprehensiveBuild(
     progress?.(0, 4)
 
     // 1. Quiz questions, then the id Google gave each quiz's heading.
-    const quizIds = stored.data.tabs.map((t) => t.source?.quizId).filter((id): id is number => id != null)
-    const quizLinks = new Map<number, string>()
+    const quizIds = stored.data.tabs.map((t) => quizKeyOf(t)).filter((id): id is string => id != null)
+    const quizLinks = new Map<string, string>()
     let quizzesLink: string | undefined
     let quizzesName = ''
     let quizHeadings: HeadingLinks | null = null
     let rubricHeadings: HeadingLinks | null = null
     if (quizIds.length > 0) {
-      const built = await buildQuizzesHtml(ref, new Set(quizIds.map(String)), cancel, null, (shown, total) =>
+      const built = await buildQuizzesHtml(ref, new Set(quizIds), cancel, null, (shown, total) =>
         scopeLine(QUIZZES, shown, total, partial),
       )
       throwIfCancelled(cancel)
@@ -367,9 +382,9 @@ export async function handleComprehensiveBuild(
         }
         try {
           quizHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
-          for (const [id, url] of quizHeadings.links) quizLinks.set(Number(id), url)
+          for (const [id, url] of quizHeadings.links) quizLinks.set(id, url)
         } catch (err) {
-          for (const q of built.order) quizLinks.set(Number(q.id), doc.webViewLink)
+          for (const q of built.order) quizLinks.set(q.id, doc.webViewLink)
           unfinished.push({ missing: 'the links from the Sheet to each quiz’s heading (they open the quiz document instead)', error: err })
         }
       }
@@ -439,7 +454,10 @@ export async function handleComprehensiveBuild(
         members,
         title,
         headingText,
-        (m) => (m.source?.quizId != null ? quizLinks.get(m.source.quizId) : undefined),
+        (m) => {
+          const key = quizKeyOf(m)
+          return key != null ? quizLinks.get(key) : undefined
+        },
         (m) => (m.source?.rubricId != null ? rubricInfo.get(m.source.rubricId) : undefined),
       )
       const index = tabs.length

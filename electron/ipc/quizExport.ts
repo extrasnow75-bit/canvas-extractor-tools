@@ -5,6 +5,7 @@ import {
   parseCourseUrl,
   canvasGet,
   canvasGetOne,
+  quizApiGet,
   CourseRef,
   PickerItem,
   CancelToken,
@@ -16,7 +17,9 @@ import {
   mapWithConcurrency,
   CANVAS_CONCURRENCY,
 } from './canvasUtils'
-import { FONT, RED, htmlDocument, escapeHtml, withReadingLayout } from './blueprintFormat'
+import { FONT, htmlDocument, escapeHtml, withReadingLayout } from './blueprintFormat'
+import { feedbackLine, feedbackText, indexToLetter, line, noteLine, num, spacer, stripHtml, warningLine } from './quizText'
+import { bankNote, formatNewQuiz, type NewQuizItem } from './newQuizFormat'
 import { makeProgressReporter } from './canvasExport'
 import { consumeSavePath } from './savePaths'
 
@@ -45,6 +48,8 @@ interface CanvasQuiz {
   id: number
   title: string
   quiz_type: string
+  /** Set for a graded quiz, and for a New Quiz listed among the quizzes. */
+  assignment_id?: number | null
 }
 
 export interface CanvasQuestion {
@@ -105,23 +110,6 @@ const SUPPORTED_TYPES = new Set([
   'numerical_question',
 ])
 
-function stripHtml(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .trim()
-}
-
-function indexToLetter(i: number): string {
-  return i < 26 ? String.fromCharCode(97 + i) : String(i + 1)
-}
-
 function isSurvey(quizType: string): boolean {
   return quizType === 'survey' || quizType === 'graded_survey'
 }
@@ -141,11 +129,6 @@ function answerText(answer: CanvasAnswer): string {
   return ''
 }
 
-/** A number as Canvas stores it, without trailing noise: 5, 0.25, -3. */
-function num(n: number | undefined): string {
-  return n === undefined || n === null ? '?' : String(Number(n))
-}
-
 /** A numerical question's accepted answer, in words: "5 (± 0.5)", "between 1 and 3". */
 function numericalText(a: CanvasAnswer): string {
   switch (a.numerical_answer_type) {
@@ -156,34 +139,6 @@ function numericalText(a: CanvasAnswer): string {
     default:
       return a.margin ? `${num(a.exact)} (± ${num(a.margin)})` : num(a.exact)
   }
-}
-
-/** One line of quiz text as a tight paragraph (preserves internal line breaks). */
-function line(text: string): string {
-  const safe = escapeHtml(text).replace(/\n/g, '<br>')
-  return `<p style="font-family:${FONT};font-size:12pt;margin:0;">${safe}</p>`
-}
-
-/** Feedback as Canvas holds it: the formatted copy when there is one, otherwise the plain one. */
-function feedbackText(html: string | null | undefined, plain: string | null | undefined): string {
-  if (html?.trim()) return stripHtml(html)
-  return (plain ?? '').trim()
-}
-
-/**
- * One piece of feedback: its kind in bold red, as the build notes are written, then the
- * feedback itself in ordinary black text, word for word.
- */
-function feedbackLine(label: string, text: string): string {
-  const safe = escapeHtml(text).replace(/\n/g, '<br>')
-  return (
-    `<p style="font-family:${FONT};font-size:12pt;margin:0;">` +
-    `<span style="font-weight:bold;color:${RED};">${escapeHtml(label)}</span> ${safe}</p>`
-  )
-}
-
-function spacer(): string {
-  return '<p style="margin:0;">&nbsp;</p>'
 }
 
 /**
@@ -250,9 +205,12 @@ export function formatQuestion(
   return out
 }
 
-/** Build quizId → moduleName map (best-effort; swallows errors). */
-async function buildModuleMap(ref: CourseRef): Promise<Map<number, string>> {
-  const map = new Map<number, string>()
+/**
+ * Each quiz's module name, by the quiz's key (see QuizRef). A Classic Quiz sits in a module as a
+ * Quiz item; a New Quiz sits there as an Assignment item. Best effort: module names are optional.
+ */
+async function buildModuleMap(ref: CourseRef): Promise<Map<string, string>> {
+  const map = new Map<string, string>()
   try {
     const modules = await canvasGet<CanvasModule>(
       `/courses/${ref.courseId}/modules?include[]=items`,
@@ -260,23 +218,121 @@ async function buildModuleMap(ref: CourseRef): Promise<Map<number, string>> {
     )
     for (const mod of modules) {
       for (const item of mod.items ?? []) {
-        if (item.type === 'Quiz') map.set(item.content_id, mod.name)
+        if (item.type === 'Quiz') map.set(String(item.content_id), mod.name)
+        if (item.type === 'Assignment') map.set(newQuizKey(item.content_id), mod.name)
       }
     }
   } catch { /* module info is optional */ }
   return map
 }
 
-/** List every classic-or-not quiz in the course, for the picker UI. */
+/**
+ * One quiz in the course, Classic or New.
+ *
+ * `key` is how the picker and the linked extraction name it: a Classic Quiz by its quiz id ("12"),
+ * a New Quiz by its assignment id ("nq-34"). New Quizzes are read by assignment id, and some Canvas
+ * sites list them among the quizzes with an id of their own while others do not list them there
+ * at all, so `aliases` holds every other id that names the same quiz.
+ */
+export interface QuizRef {
+  key: string
+  title: string
+  kind: 'classic' | 'new'
+  /** Classic Quizzes only. */
+  quiz?: CanvasQuiz
+  /** New Quizzes only. */
+  assignmentId?: number
+  aliases: string[]
+}
+
+/** The key of the New Quiz whose assignment is `assignmentId`. */
+export function newQuizKey(assignmentId: number | string): string {
+  return `nq-${assignmentId}`
+}
+
+interface NewQuizListed {
+  id: number | string
+  title?: string
+}
+
+interface CanvasAssignmentLite {
+  id: number
+  name: string
+  is_quiz_lti_assignment?: boolean | null
+}
+
+/**
+ * Every quiz in the course, in Canvas's quiz order, then any New Quiz the quiz list left out.
+ *
+ * New Quizzes come from the New Quizzes API's own list. If that cannot be read, from the
+ * assignments Canvas marks as New Quizzes instead.
+ */
+export async function listAllQuizzes(ref: CourseRef): Promise<QuizRef[]> {
+  const listed = await canvasGet<CanvasQuiz>(`/courses/${ref.courseId}/quizzes`, ref)
+  let fromApi: Array<{ id: number; title: string }>
+  try {
+    const raw = await quizApiGet<NewQuizListed>(`/courses/${ref.courseId}/quizzes`, ref)
+    fromApi = raw.map((q) => ({ id: Number(q.id), title: q.title ?? '' })).filter((q) => Number.isFinite(q.id))
+  } catch (err) {
+    if (isCancellation(err)) throw err
+    const assignments = await canvasGet<CanvasAssignmentLite>(`/courses/${ref.courseId}/assignments`, ref)
+    fromApi = assignments.filter((a) => a.is_quiz_lti_assignment).map((a) => ({ id: a.id, title: a.name }))
+  }
+  return mergeQuizLists(listed, fromApi)
+}
+
+/** Pure part of listAllQuizzes: the quiz list and the New Quiz list, one entry per quiz. */
+export function mergeQuizLists(listed: CanvasQuiz[], newQuizzes: Array<{ id: number; title: string }>): QuizRef[] {
+  const out: QuizRef[] = []
+  const seen = new Set<number>()
+  const newTitles = new Map(newQuizzes.map((q) => [q.id, q.title]))
+  for (const q of listed) {
+    if (q.quiz_type !== 'quizzes.next') {
+      out.push({ key: String(q.id), title: q.title, kind: 'classic', quiz: q, aliases: [] })
+      continue
+    }
+    const assignmentId = q.assignment_id ?? undefined
+    if (assignmentId == null) continue
+    if (seen.has(assignmentId)) continue
+    seen.add(assignmentId)
+    out.push({
+      key: newQuizKey(assignmentId),
+      title: q.title || newTitles.get(assignmentId) || '',
+      kind: 'new',
+      assignmentId,
+      aliases: [String(q.id)],
+    })
+  }
+  for (const q of newQuizzes) {
+    if (seen.has(q.id)) continue
+    seen.add(q.id)
+    out.push({ key: newQuizKey(q.id), title: q.title, kind: 'new', assignmentId: q.id, aliases: [] })
+  }
+  return out
+}
+
+/** List every quiz in the course, Classic and New, for the picker. */
 export async function listQuizItems(ref: CourseRef): Promise<PickerItem[]> {
-  const quizzes = await canvasGet<CanvasQuiz>(`/courses/${ref.courseId}/quizzes`, ref)
-  return quizzes.map((q) => ({ id: String(q.id), label: q.title }))
+  const quizzes = await listAllQuizzes(ref)
+  return quizzes.map((q) => ({
+    id: q.key,
+    label: q.title,
+    group: q.kind === 'new' ? 'New Quizzes' : 'Classic Quizzes',
+  }))
+}
+
+const isPicked = (q: QuizRef, picked: Set<string>) => picked.has(q.key) || q.aliases.some((a) => picked.has(a))
+
+/** Why Canvas did not hand over a New Quiz's questions, in a sentence for the document. */
+function unreadNewQuizLine(err: unknown): string {
+  const reason = err instanceof Error && err.message ? ` Canvas said: ${err.message}` : ''
+  return `Canvas did not return this New Quiz’s questions, so they could not be extracted. Check them in Canvas.${reason}`
 }
 
 /**
  * Build the full "Quiz Questions" HTML for a course — one document, each quiz separated
  * by its title heading. Kept separate from the file-write so the Drive path can reuse it.
- * When `selectedIds` is provided, only matching quizzes are included.
+ * When `selectedIds` is provided, only matching quizzes are included (see QuizRef for the keys).
  */
 export async function buildQuizzesHtml(
   ref: CourseRef,
@@ -292,16 +348,16 @@ export async function buildQuizzesHtml(
   scope?: string
   classicCount: number
   newQuizCount: number
-  /** Each quiz's id, in the order its Heading 2 appears in the document. */
+  /** New Quizzes whose questions Canvas did not return. */
+  newQuizUnread: number
+  /** Each quiz's key, in the order its Heading 2 appears in the document. */
   quizIds: string[]
-  /** Each quiz's id and title, in document order, for matching its heading. */
+  /** Each quiz's key and title, in document order, for matching its heading. */
   order: Array<{ id: string; title: string }>
 } | null> {
   const course = await canvasGetOne<CanvasCourse>(`/courses/${ref.courseId}`, ref)
-  const allQuizzes = await canvasGet<CanvasQuiz>(`/courses/${ref.courseId}/quizzes`, ref)
-  const quizzes = selectedIds
-    ? allQuizzes.filter((q) => selectedIds.has(String(q.id)))
-    : allQuizzes
+  const allQuizzes = await listAllQuizzes(ref)
+  const quizzes = selectedIds ? allQuizzes.filter((q) => isPicked(q, selectedIds)) : allQuizzes
   if (quizzes.length === 0) return null
 
   const moduleMap = await buildModuleMap(ref)
@@ -320,52 +376,76 @@ export async function buildQuizzesHtml(
   let done = 0
   progress?.(0, quizzes.length)
 
-  // One question fetch per classic quiz, run concurrently. New Quizzes need no request at
-  // all, so they resolve immediately and never occupy a slot in the pool.
-  const fetched = await mapWithConcurrency(quizzes.length, CANVAS_CONCURRENCY, async (i) => {
+  // One question fetch per quiz, run concurrently. A New Quiz that Canvas will not hand over is
+  // noted in the document rather than stopping every other quiz.
+  type Fetched =
+    | { kind: 'classic'; questions: CanvasQuestion[] }
+    | { kind: 'new'; items: NewQuizItem[] }
+    | { kind: 'new'; failed: unknown }
+  const fetched = await mapWithConcurrency<Fetched>(quizzes.length, CANVAS_CONCURRENCY, async (i) => {
     throwIfCancelled(cancel)
     const quiz = quizzes[i]
-    const isNewQuiz = quiz.quiz_type === 'quizzes.next'
-    const questions = isNewQuiz
-      ? []
-      : await canvasGet<CanvasQuestion>(
-          `/courses/${ref.courseId}/quizzes/${quiz.id}/questions`,
-          ref,
-        )
+    let result: Fetched
+    if (quiz.kind === 'classic') {
+      result = {
+        kind: 'classic',
+        questions: await canvasGet<CanvasQuestion>(`/courses/${ref.courseId}/quizzes/${quiz.quiz!.id}/questions`, ref),
+      }
+    } else {
+      try {
+        result = {
+          kind: 'new',
+          items: await quizApiGet<NewQuizItem>(`/courses/${ref.courseId}/quizzes/${quiz.assignmentId}/items`, ref),
+        }
+      } catch (err) {
+        if (isCancellation(err)) throw err
+        result = { kind: 'new', failed: err }
+      }
+    }
     done++
     progress?.(done, quizzes.length)
-    return { isNewQuiz, questions }
+    return result
   })
 
-  // Ordered pass: quizzes must appear in Canvas's order, and the classic/new tallies that
-  // the completion message reports have to count each quiz exactly once.
+  // Ordered pass: quizzes must appear in Canvas's order, and the tallies that the completion
+  // message reports have to count each quiz exactly once.
   let classicCount = 0
   let newQuizCount = 0
+  let newQuizUnread = 0
 
   quizzes.forEach((quiz, i) => {
-    const { isNewQuiz, questions } = fetched[i]
+    const got = fetched[i]
     parts.push(`<h2 style="font-family:${FONT};">${escapeHtml(quiz.title)}</h2>`)
 
-    const moduleName = moduleMap.get(quiz.id)
+    const moduleName = moduleMap.get(quiz.key)
     if (moduleName) {
       parts.push(`<h3 style="font-family:${FONT};">${escapeHtml(moduleName)}</h3>`)
     }
 
-    if (isNewQuiz) {
+    if (got.kind === 'new') {
       newQuizCount++
-      parts.push(
-        `<p style="font-family:${FONT};font-size:12pt;color:#cc0000;font-style:italic;">` +
-          'New Quizzes are not supported. Questions for this quiz could not be extracted.</p>',
-      )
+      if ('failed' in got) {
+        newQuizUnread++
+        parts.push(warningLine(unreadNewQuizLine(got.failed)))
+        parts.push(spacer())
+        return
+      }
+      const written = formatNewQuiz(got.items)
+      if (written.questions === 0 && written.bankQuestions === 0 && !written.bankCountUnknown) {
+        parts.push(line('This New Quiz has no questions.'))
+      }
+      parts.push(...written.parts)
+      const note = bankNote(quiz.title, written)
+      if (note) parts.push(warningLine(note))
       parts.push(spacer())
       return
     }
 
     classicCount++
-
+    const questions = got.questions
     const supported = questions.filter((q) => SUPPORTED_TYPES.has(q.question_type))
     const skipped = questions.length - supported.length
-    const suppressCorrect = isSurvey(quiz.quiz_type)
+    const suppressCorrect = isSurvey(quiz.quiz!.quiz_type)
 
     if (supported.length === 0 && questions.length > 0) {
       parts.push(line('No supported question types found in this quiz.'))
@@ -377,10 +457,7 @@ export async function buildQuizzesHtml(
     })
 
     if (skipped > 0) {
-      parts.push(
-        `<p style="font-family:${FONT};font-size:11pt;color:#888888;font-style:italic;">` +
-          `Note: ${skipped} question${skipped > 1 ? 's were' : ' was'} skipped (unsupported question type).</p>`,
-      )
+      parts.push(noteLine(`Note: ${skipped} question${skipped > 1 ? 's were' : ' was'} skipped (unsupported question type).`))
     }
 
     parts.push(spacer())
@@ -392,9 +469,22 @@ export async function buildQuizzesHtml(
     courseName: course.name,
     classicCount,
     newQuizCount,
-    quizIds: quizzes.map((q) => String(q.id)),
-    order: quizzes.map((q) => ({ id: String(q.id), title: q.title })),
+    newQuizUnread,
+    quizIds: quizzes.map((q) => q.key),
+    order: quizzes.map((q) => ({ id: q.key, title: q.title })),
   }
+}
+
+/** The completion message for a quiz extraction. */
+export function quizDoneMessage(r: { classicCount: number; newQuizCount: number; newQuizUnread: number }): string {
+  const parts: string[] = []
+  if (r.classicCount > 0) parts.push(`${r.classicCount} Classic Quiz${r.classicCount !== 1 ? 'zes' : ''}`)
+  if (r.newQuizCount > 0) parts.push(`${r.newQuizCount} New Quiz${r.newQuizCount !== 1 ? 'zes' : ''}`)
+  const unread =
+    r.newQuizUnread > 0
+      ? ` Canvas did not return the questions for ${r.newQuizUnread} New Quiz${r.newQuizUnread !== 1 ? 'zes' : ''}; the document says which.`
+      : ''
+  return `Extracted ${parts.join(' and ') || 'no quizzes'}.${unread}`
 }
 
 export async function handleQuizExport(
@@ -417,17 +507,7 @@ export async function handleQuizExport(
     if (!result) return { ok: false, message: 'No quizzes found in this course.' }
 
     writeFileSync(consumeSavePath(args.savePath), withReadingLayout(result.html), 'utf-8')
-
-    const { classicCount, newQuizCount } = result
-    return {
-      ok: true,
-      message:
-        `Extracted ${classicCount} classic quiz${classicCount !== 1 ? 'zes' : ''}` +
-        (newQuizCount > 0
-          ? ` (${newQuizCount} New Quiz${newQuizCount !== 1 ? 'zes' : ''} noted but not extracted)`
-          : '') +
-        '.',
-    }
+    return { ok: true, message: quizDoneMessage(result) }
   } catch (err) {
     if (isCancellation(err)) return { ok: false, message: 'Extraction cancelled.', cancelled: true }
     throw err
