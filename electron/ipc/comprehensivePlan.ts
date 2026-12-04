@@ -201,11 +201,65 @@ export function proposeName(labels: string[]): string {
 }
 
 /**
- * A lone item's tab name, rebuilt from the item's title: the tab's own title was already cut to
- * Excel's 31 characters by the Settings tables code.
+ * The number in a module's name: "Module 1: The Science of Birds" is 1. A module named without a
+ * number ("Start Here", "Course Resources") has none.
  */
-function fullName(tab: SettingsTab, item: PlanItem): string {
-  return tab.source?.kind === 'course' || !tab.source ? tab.title : item.label
+export function moduleNumber(moduleName: string | undefined): number | undefined {
+  const m = /\bmodule\s+(\d+)\b/i.exec(moduleName ?? '')
+  return m ? Number(m[1]) : undefined
+}
+
+/** A title without the activity number in front: "1.09 Module Quiz" becomes "Module Quiz". */
+export function withoutNumbering(title: string): string {
+  const out = title.replace(/^\s*\d+(?:\.\d+)*[a-z]?\s*[-–—:.)]?\s+/i, '').trim()
+  return out || title.trim()
+}
+
+/** The word a tab name uses for each template kind. Both kinds of quiz are a Quiz; the tab's letters tell them apart. */
+function kindWord(kind: string): string {
+  if (kind === 'Assignment') return 'Assignment'
+  if (kind === 'Discussion') return 'Discussion'
+  return 'Quiz'
+}
+
+/**
+ * A lone item's tab name. Activity numbers change while a course is being built, so tab names
+ * leave them out: an item in a numbered module is named for the module and its kind ("Module 1
+ * Quiz"); any other item keeps its title without the number ("Introductions"). The course tab,
+ * and a tab with no item behind it, keep their own title.
+ */
+function loneName(tab: SettingsTab, item: PlanItem, moduleOf?: (tab: SettingsTab) => string | undefined): string {
+  if (tab.source?.kind === 'course' || !tab.source) return tab.title
+  const n = moduleNumber(moduleOf?.(tab))
+  return n !== undefined ? `Module ${n} ${kindWord(tab.template.kind)}` : withoutNumbering(item.label)
+}
+
+/**
+ * Where two lone items would get the same module name ("Module 1 Quiz" twice), each gets a letter
+ * in course order: "Module 1 Quiz A", "Module 1 Quiz B".
+ */
+function letterRepeats(names: string[], lettered: boolean[]): string[] {
+  const count = new Map<string, number>()
+  names.forEach((n, i) => {
+    if (lettered[i]) count.set(n.toLowerCase(), (count.get(n.toLowerCase()) ?? 0) + 1)
+  })
+  const seen = new Map<string, number>()
+  return names.map((n, i) => {
+    const key = n.toLowerCase()
+    if (!lettered[i] || (count.get(key) ?? 0) < 2) return n
+    const k = seen.get(key) ?? 0
+    seen.set(key, k + 1)
+    return `${n} ${k < 26 ? String.fromCharCode(65 + k) : k + 1}`
+  })
+}
+
+/**
+ * The words of a settings-tab link in the content document: the tab's name and "Settings Tab".
+ * A lettered module tab keeps its letter last, as "Module 1 Quiz Settings Tab A".
+ */
+export function settingsTabLinkText(tabName: string): string {
+  const m = /^(Module \d+ (?:Assignment|Discussion|Quiz)) ([A-Z])$/.exec(tabName)
+  return m ? `${m[1]} Settings Tab ${m[2]}` : `${tabName} Settings Tab`
 }
 
 /**
@@ -214,14 +268,25 @@ function fullName(tab: SettingsTab, item: PlanItem): string {
  * left on its own that is within NEAR_MATCH_LIMIT settings of a shared tab is reported as a near
  * match — kept separate, for the person to decide.
  */
-export function proposePlan(tabs: SettingsTab[], combine: boolean): Plan {
+export function proposePlan(
+  tabs: SettingsTab[],
+  combine: boolean,
+  /** The name of the module each item is in, when it is in one. */
+  moduleOf?: (tab: SettingsTab) => string | undefined,
+): Plan {
   const items: PlanItem[] = tabs.map((t, i) => ({ key: itemKeyOf(t, i), label: labelOf(t), kind: t.template.kind }))
   const used = new Set<string>()
 
+  const isModuleNamed = (t: SettingsTab) => t.source?.kind !== 'course' && !!t.source && moduleNumber(moduleOf?.(t)) !== undefined
+
   if (!combine) {
+    const names = letterRepeats(
+      tabs.map((t, i) => loneName(t, items[i], moduleOf)),
+      tabs.map(isModuleNamed),
+    )
     return {
       items,
-      tabs: tabs.map((t, i) => ({ id: `t${i}`, kind: t.template.kind, name: uniqueTabName(t.template.kind, fullName(t, items[i]), used), itemKeys: [items[i].key] })),
+      tabs: tabs.map((t, i) => ({ id: `t${i}`, kind: t.template.kind, name: uniqueTabName(t.template.kind, names[i], used), itemKeys: [items[i].key] })),
       near: [],
     }
   }
@@ -243,10 +308,13 @@ export function proposePlan(tabs: SettingsTab[], combine: boolean): Plan {
     }
   })
 
+  const names = letterRepeats(
+    groups.map((g) => (g.length === 1 ? loneName(tabs[g[0]], items[g[0]], moduleOf) : proposeName(g.map((i) => withoutNumbering(items[i].label))))),
+    groups.map((g) => g.length === 1 && isModuleNamed(tabs[g[0]])),
+  )
   const planTabs: PlanTab[] = groups.map((g, gi) => {
     const kind = tabs[g[0]].template.kind
-    const name = g.length === 1 ? fullName(tabs[g[0]], items[g[0]]) : proposeName(g.map((i) => items[i].label))
-    return { id: `t${gi}`, kind, name: uniqueTabName(kind, name, used), itemKeys: g.map((i) => items[i].key) }
+    return { id: `t${gi}`, kind, name: uniqueTabName(kind, names[gi], used), itemKeys: g.map((i) => items[i].key) }
   })
 
   const near: NearMatch[] = []

@@ -42,7 +42,7 @@ const STEPS = [
   { file: 'quizzes', title: 'Quiz questions doc', detail: 'Each quiz heading is recorded so the Sheet can link to it.', skipped: 'Skipped: no classic quizzes in this extraction.' },
   { file: 'rubrics', title: 'Rubrics doc', detail: 'Each rubric heading is recorded so the Sheet can link to it.', skipped: 'Skipped: no rubrics in this extraction.' },
   { file: 'settings', title: 'Settings tables Sheet', detail: 'Tabs link to their quiz questions and rubrics.', skipped: '' },
-  { file: 'content', title: 'Content doc', detail: 'Each “Link to settings tab” points at its tab.', skipped: '' },
+  { file: 'content', title: 'Content doc', detail: 'Each item’s settings link (such as “Module 1 Quiz Settings Tab”) opens its tab.', skipped: '' },
 ] as const
 
 /** "1 tab", "2 tabs". */

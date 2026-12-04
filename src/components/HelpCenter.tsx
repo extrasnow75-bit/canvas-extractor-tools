@@ -433,10 +433,12 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-2">
               <p className="text-sm text-gray-600">
                 Makes four Google files in one run, linked to each other: the quiz questions document, the rubrics
-                document, the settings tables Sheet, and the course content document. In the content document, each “Link
-                to settings tab” opens that item’s tab. On the settings tabs, the Quiz Questions row links to the quiz’s
+                document, the settings tables Sheet, and the course content document. In the content document, each item’s
+                settings link names its tab, such as “Module 1 Quiz Settings Tab”, and opens it. On the settings tabs, the Quiz Questions row links to the quiz’s
                 heading in the questions document, and the Link to Rubric row links to the rubric’s heading in the rubrics
-                document. Each settings tab’s name starts with its type’s letters (A for assignment, D for discussion, CQ
+                document. Tab names leave out activity numbers, which change while a course is built: an item in a numbered
+                module is named for the module and its type (“Module 1 Quiz”, with A, B and so on when a module has more than
+                one), and any other item keeps its title. Each settings tab’s name starts with its type’s letters (A for assignment, D for discussion, CQ
                 for classic quiz, NQ for New Quiz), and the tabs are coloured by type too: course settings black, assignments
                 red, discussions blue and quizzes yellow. The Extraction Info tab repeats the key. The last four tabs, in grey,
                 are blank templates for an assignment, a discussion, a classic quiz and a New Quiz.
@@ -502,6 +504,15 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
                 <p className="text-sm text-gray-600 mt-2">
                   All other question types are skipped, and a note at the end of each quiz says
                   how many were left out.
+                </p>
+              </div>
+
+              <div className="pt-3 border-t border-gray-200">
+                <h4 className="text-sm font-black text-gray-900 mb-1">Feedback</h4>
+                <p className="text-sm text-gray-600">
+                  Feedback written in Canvas comes out word for word under its question, labelled in bold red: General
+                  feedback, Correct answer feedback, Incorrect answer feedback, and feedback for a single answer choice
+                  (“Feedback for answer b:”).
                 </p>
               </div>
 

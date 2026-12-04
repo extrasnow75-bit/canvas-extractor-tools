@@ -4,12 +4,12 @@ import { hyperlinkFormula, infoTabRows, linkRuns, rowLayout, valueCellA1, withou
 import { planToolChips } from './docsToolChips'
 
 describe('toolLabel with a settings-tab link', () => {
-  it('names the item and styles the link as an ordinary link', () => {
-    const html = toolLabel('Quiz (Classic)', { href: 'https://docs.google.com/spreadsheets/d/s/edit#gid=7', itemName: '1.09 Module Quiz' })
+  it('names the tab and styles the link as an ordinary link', () => {
+    const html = toolLabel('Quiz (Classic)', { href: 'https://docs.google.com/spreadsheets/d/s/edit#gid=7', text: 'Module 1 Quiz Settings Tab' })
     expect(html).toContain('<a href="https://docs.google.com/spreadsheets/d/s/edit#gid=7"')
     expect(html).toMatch(/<a [^>]*color:#0000EE;text-decoration:underline/)
     expect(html).toMatch(/<a [^>]*font-weight:normal/)
-    expect(html).toContain('>Link to 1.09 Module Quiz settings tab</span></a>')
+    expect(html).toContain('>Module 1 Quiz Settings Tab</span></a>')
   })
 
   it('is unchanged without a link', () => {
@@ -21,8 +21,10 @@ describe('toolLabel with a settings-tab link', () => {
     const content = [
       { startIndex: 1, endIndex: 34, paragraph: { elements: [{ startIndex: 1, textRun: { content: 'Quiz (Classic); Link to settings tab\n' } }] } },
       { startIndex: 40, endIndex: 90, paragraph: { elements: [{ startIndex: 40, textRun: { content: 'Quiz (Classic); Link to 1.09 Module Quiz settings tab\n' } }] } },
+      { startIndex: 100, endIndex: 140, paragraph: { elements: [{ startIndex: 100, textRun: { content: 'Quiz (Classic); Module 1 Quiz Settings Tab B\n' } }] } },
+      { startIndex: 150, endIndex: 190, paragraph: { elements: [{ startIndex: 150, textRun: { content: 'Discussion; Discussion Replies Settings Tab\n' } }] } },
     ]
-    expect(planToolChips(content).chips).toBe(2)
+    expect(planToolChips(content).chips).toBe(4)
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { differences, fingerprint, mergeGroup, plural, proposeName, proposePlan, headingName, matchHeadings, uniqueTabName, KIND_COLOR } from './comprehensivePlan'
+import { differences, fingerprint, mergeGroup, plural, proposeName, proposePlan, headingName, matchHeadings, uniqueTabName, KIND_COLOR, moduleNumber, settingsTabLinkText, withoutNumbering } from './comprehensivePlan'
 import type { SettingsTab } from './settingsExport'
 import { ASSIGNMENT_TEMPLATE, CLASSIC_QUIZ_TEMPLATE, COURSE_SETTINGS_TEMPLATE } from './settingsTemplates'
 import type { CellValue } from './settingsMapping'
@@ -276,5 +276,45 @@ describe('KIND_COLOR', () => {
     expect(KIND_COLOR.Assignment).toBe('EA4335')
     expect(KIND_COLOR.Discussion).toBe('4285F4')
     expect(KIND_COLOR['Classic Quiz']).toBe('FBBC05')
+  })
+})
+
+describe('tab names without activity numbers', () => {
+  const modules = new Map<string, string>([
+    ['quiz-1', 'Module 1: The Science of Birds'],
+    ['quiz-2', 'Module 1: The Science of Birds'],
+    ['asgn-3', 'Module 2: Flight'],
+    ['asgn-4', 'Start Here'],
+  ])
+  const moduleOf = (t: SettingsTab) => modules.get(t.source?.key ?? '')
+  const items = [
+    course,
+    quiz(1, '1.01 Syllabus Quiz', { 'Shuffle Answers': true }),
+    quiz(2, '1.09 Module Quiz', { 'Shuffle Answers': false }),
+    asgn(3, '2.04 Bird Count', {}),
+    asgn(4, '0.02 Introductions', { 'Text Entry': true }),
+  ]
+
+  it('names a lone item for its module and kind, lettering repeats, and keeps other titles without the number', () => {
+    const plan = proposePlan(items, false, moduleOf)
+    expect(plan.tabs.map((t) => t.name)).toEqual(['Course Settings', 'Module 1 Quiz A', 'Module 1 Quiz B', 'Module 2 Assignment', 'Introductions'])
+  })
+
+  it('names grouped tabs from the shared words, never the numbers', () => {
+    const plan = proposePlan([quiz(1, '1.09 Module Quiz', {}), quiz(2, '2.09 Module Quiz', {})], true, moduleOf)
+    expect(plan.tabs.map((t) => t.name)).toEqual(['Module Quizzes'])
+  })
+
+  it('reads the module number and strips the activity number', () => {
+    expect(moduleNumber('Module 12 - Migration')).toBe(12)
+    expect(moduleNumber('Start Here')).toBeUndefined()
+    expect(withoutNumbering('1.09 Module Quiz')).toBe('Module Quiz')
+    expect(withoutNumbering('Introductions')).toBe('Introductions')
+  })
+
+  it('words the content document link for the tab, a letter last', () => {
+    expect(settingsTabLinkText('Module 1 Quiz')).toBe('Module 1 Quiz Settings Tab')
+    expect(settingsTabLinkText('Module 1 Quiz B')).toBe('Module 1 Quiz Settings Tab B')
+    expect(settingsTabLinkText('Discussion Replies')).toBe('Discussion Replies Settings Tab')
   })
 })

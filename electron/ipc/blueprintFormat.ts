@@ -200,12 +200,12 @@ export const LINK_BLUE = '#0000EE'
  * Arial 11pt bold red, then "; Link to settings tab" in the same red. A Page, a File and an
  * External Link have no settings tab, so their line is the name alone.
  *
- * The comprehensive extraction passes the address of the item's settings tab. The phrase then
- * names the item — "Link to 1.09 Module Quiz settings tab" — and looks like an ordinary link:
+ * The Linked extraction passes the address of the item's settings tab and the words to show,
+ * which name the tab — "Module 1 Quiz Settings Tab" — and look like an ordinary link:
  * blue, underlined, not bold, so it reads as something to click rather than a template marker.
  * The semicolon before it stays red.
  */
-export function toolLabel(label: CanvasToolName, settingsLink?: { href: string; itemName: string }): string {
+export function toolLabel(label: CanvasToolName, settingsLink?: { href: string; text: string }): string {
   const red = `font-family:${FONT};font-size:11pt;font-weight:bold;color:${RED};`
   const blue = `font-family:${FONT};font-size:11pt;font-weight:normal;color:${LINK_BLUE};text-decoration:underline;`
   let tail = ''
@@ -213,7 +213,7 @@ export function toolLabel(label: CanvasToolName, settingsLink?: { href: string; 
     tail = settingsLink
       ? `<span style="${red}">; </span>` +
         `<a href="${escapeHtml(settingsLink.href)}" style="${blue}"><span style="${blue}">` +
-        `Link to ${escapeHtml(settingsLink.itemName)} settings tab</span></a>`
+        `${escapeHtml(settingsLink.text)}</span></a>`
       : `<span style="${red}">; ${SETTINGS_TAB_PHRASE}</span>`
   }
   return (

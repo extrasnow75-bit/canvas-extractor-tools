@@ -39,7 +39,7 @@ import { BLUEPRINT_LINE_SPACING } from './blueprintFormat'
 import { verifySignIn } from './googleAuth'
 import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './googleMessages'
 import { finishingTouchNote, type FinishingFailure } from './finishingTouches'
-import { headingName, itemKeyOf, KIND_COLOR, matchHeadings, mergeGroup, proposePlan, TAB_NAME_LIMIT, type Plan, type PlanTab } from './comprehensivePlan'
+import { headingName, itemKeyOf, KIND_COLOR, matchHeadings, mergeGroup, proposePlan, settingsTabLinkText, TAB_NAME_LIMIT, type Plan, type PlanTab } from './comprehensivePlan'
 import { blankTemplateTabs, safeTabTitle, TEMPLATE_TAB_COLOR } from './settingsExport'
 import { PREFIX_KEY, prefixFor, sheetTabName } from '../../shared/linkedTabs'
 import { isPartial, ITEMS, linkedFileName, QUIZZES, RUBRICS, scopeLine, SETTINGS_TABLES } from './linkedScope'
@@ -203,6 +203,15 @@ export function interpretSelection(
   }
 }
 
+/** The name of the module each settings tab's item sits in, read from the course's module list. */
+function moduleLookup(list: { picker: Array<{ id: string; group?: string }>; moduleItems: CanvasModuleItem[] }): (tab: SettingsTab) => string | undefined {
+  const groupOf = new Map(list.picker.map((p) => [p.id, p.group]))
+  const placed = list.moduleItems
+    .filter((m) => m.content_id != null && (m.type === 'Assignment' || m.type === 'Discussion' || m.type === 'Quiz'))
+    .map((m) => ({ type: m.type, id: Number(m.content_id), module: groupOf.get(itemKey(m)) }))
+  return (tab) => placed.find((p) => describes(tab, p.type, p.id))?.module
+}
+
 /** Whether a settings tab describes a module item of this type and content id. */
 function describes(tab: SettingsTab, type: string, id: number): boolean {
   const s = tab.source
@@ -234,14 +243,16 @@ export async function handleComprehensivePlan(
     // (only to know whether a whole-course run makes a rubrics document), side by side.
     const [data, list, courseRubrics] = await Promise.all([
       buildSettingsData(ref, null, cancel, makeProgressReporter(e, args.jobId)),
-      args.selectedIds ? readContentList(ref) : Promise.resolve(null),
+      // Always read: besides the picker's choices, it says which module each item is in, which
+      // names the settings tabs ("Module 1 Quiz").
+      readContentList(ref),
       canvasGet<{ id: number }>(`/courses/${ref.courseId}/rubrics`, ref).catch((err) => {
         if (isCancellation(err)) throw err
         return [] as Array<{ id: number }>
       }),
     ])
     const settingsTotal = data.tabs.filter((t) => t.source?.kind !== 'course').length
-    const selection = list && args.selectedIds ? interpretSelection(list, new Set(args.selectedIds), LOOSE_GROUP) : null
+    const selection = args.selectedIds ? interpretSelection(list, new Set(args.selectedIds), LOOSE_GROUP) : null
     // Only a partial selection narrows the settings. A selection that keeps every module item (and
     // perhaps adds loose ones) is the whole course, whose settings already cover loose items.
     if (selection?.partial) {
@@ -254,8 +265,9 @@ export async function handleComprehensivePlan(
       rubrics: selection?.partial ? data.tabs.some((t) => t.source?.rubricId != null) : courseRubrics.length > 0,
     }
     // Both arrangements, so the review step can switch between them without asking Canvas again.
-    const proposed = proposePlan(data.tabs, true)
-    const separate = proposePlan(data.tabs, false).tabs
+    const moduleOf = moduleLookup(list)
+    const proposed = proposePlan(data.tabs, true, moduleOf)
+    const separate = proposePlan(data.tabs, false, moduleOf).tabs
     const planId = randomUUID()
     keepPlan(planId, {
       courseUrl: args.courseUrl,
@@ -405,6 +417,8 @@ export async function handleComprehensiveBuild(
     const linkedCells: LinkedCell[] = []
     const tabs: SettingsTab[] = []
     const tabOfKey = new Map<string, number>()
+    /** Each tab's name as the person left it, without its type letters, for the content document's links. */
+    const tabNames: string[] = []
     const proposedNames = new Map(stored.proposed.tabs.map((t) => [t.itemKeys.join('|'), t.name]))
     for (const reviewed of args.tabs) {
       if (reviewed.itemKeys.length === 0) continue
@@ -430,6 +444,7 @@ export async function handleComprehensiveBuild(
       )
       const index = tabs.length
       tabs.push(merged.tab)
+      tabNames[index] = name
       for (const row of merged.linkedRows) linkedCells.push({ tab: index, ...row })
       for (const key of reviewed.itemKeys) tabOfKey.set(key, index)
     }
@@ -471,7 +486,7 @@ export async function handleComprehensiveBuild(
         const i = stored.data.tabs.findIndex((t) => describes(t, type, id))
         if (i < 0) return undefined
         const index = tabOfKey.get(itemKeyOf(stored.data.tabs[i], i))
-        return index === undefined ? undefined : tabUrl(index)
+        return index === undefined ? undefined : { href: tabUrl(index), text: settingsTabLinkText(tabNames[index]) }
       },
       contentScope,
     )

@@ -105,7 +105,11 @@ const NAMES = TOOL_OPTIONS.filter((o) => o.name !== 'Select Tool')
   .sort((a, b) => b.length - a.length)
 
 // The semicolon (or the black circle older extractions used), with whatever spaces the import left around it.
-const LINE_RE = new RegExp(`^(${NAMES.map((n) => n.replace(/[()]/g, '\\$&')).join('|')})\\s*[;⏺]\\s*Link to (?:.+ )?settings tab\\s*$`)
+// After it, the template's "Link to settings tab", or the Linked extraction's link to the item's own
+// tab, "Module 1 Quiz Settings Tab" (with a letter, "… Settings Tab A", when a module has several).
+const LINE_RE = new RegExp(
+  `^(${NAMES.map((n) => n.replace(/[()]/g, '\\$&')).join('|')})\\s*[;⏺]\\s*(?:Link to (?:.+ )?settings tab|.+ Settings Tab(?: [A-Z])?)\\s*$`,
+)
 
 const ICON_RE = new RegExp(`\\[(${ICON_NAMES.map((n) => n.replace(/[()]/g, '\\$&')).join('|')}) Icon\\]`, 'g')
 
