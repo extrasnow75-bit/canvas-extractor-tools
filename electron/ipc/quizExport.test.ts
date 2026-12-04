@@ -47,7 +47,7 @@ describe('formatQuestion', () => {
     expect(out.some((l) => /feedback/i.test(l))).toBe(false)
   })
 
-  it('marks every accepted answer to a fill-in-the-blank question as correct, as Canvas does', () => {
+  it('writes a fill-in-the-blank question in the template layout: Type: F, answer variations without asterisks', () => {
     const out = text(
       formatQuestion(
         {
@@ -64,11 +64,10 @@ describe('formatQuestion', () => {
         false,
       ),
     )
-    expect(out).toContain('*a) Example')
-    expect(out).toContain('*b) example')
+    expect(out).toEqual(['Points: 1', 'Type: F (manual build)', '5) This is an example of a fill in the blank question.', 'a) Example', 'b) example'])
   })
 
-  it('says which blank each answer fills when there are several', () => {
+  it('groups each blank’s answers under its name when there are several', () => {
     const out = text(
       formatQuestion(
         {
@@ -79,14 +78,23 @@ describe('formatQuestion', () => {
           answers: [
             { id: 1, text: 'red', weight: 100, blank_id: 'color1' },
             { id: 2, text: 'blue', weight: 100, blank_id: 'color2' },
+            { id: 3, text: 'Blue', weight: 100, blank_id: 'color2' },
           ],
         },
         6,
         false,
       ),
     )
-    expect(out).toContain('*a) [color1] red')
-    expect(out).toContain('*b) [color2] blue')
+    expect(out).toEqual([
+      'Points: 1',
+      'Type: F (manual build)',
+      '6) Roses are [color1], violets are [color2]',
+      '[color1]',
+      'a) red',
+      '[color2]',
+      'a) blue',
+      'b) Blue',
+    ])
   })
 
   it('shows both sides of each matching pair, and the extra wrong choices', () => {
@@ -107,12 +115,19 @@ describe('formatQuestion', () => {
         false,
       ),
     )
-    expect(out).toContain('a) Possible Answer 1 = Match 1')
-    expect(out).toContain('b) Possible Answer 2 = Match 2')
-    expect(out).toContain('Extra choices that match nothing: Distractor A; Distractor B')
+    expect(out).toEqual([
+      'Points: 1',
+      'Type: MT',
+      '6) This is an example of a matching question.',
+      'a) Possible Answer 1 = Match 1',
+      'b) Possible Answer 2 = Match 2',
+      'Additional Distractors',
+      'Distractor A',
+      'Distractor B',
+    ])
   })
 
-  it('writes out numerical answers instead of leaving them blank', () => {
+  it('writes numerical answers in the New Quiz Numeric template layout', () => {
     const out = text(
       formatQuestion(
         {
@@ -129,8 +144,18 @@ describe('formatQuestion', () => {
         false,
       ),
     )
-    expect(out).toContain('*a) 5 (± 0.5)')
-    expect(out).toContain('*b) between 1 and 3')
+    expect(out).toEqual([
+      'Type: Numeric (manual build)',
+      'Points: 1',
+      '1) How many?',
+      'Requirement: Margin of error',
+      'Answer = 5',
+      '+/- = 0.5',
+      'Type = Absolute',
+      'Requirement: Within a range',
+      'Range start = 1',
+      'Range end = 3',
+    ])
   })
 
   it('still shows Canvas’s empty answer slots as Canvas reports them', () => {
@@ -157,11 +182,61 @@ describe('formatQuestion', () => {
   it('still hides the asterisks on a survey', () => {
     const out = text(
       formatQuestion(
-        { id: 10, question_type: 'short_answer_question', question_text: 'Q', points_possible: 0, answers: [{ id: 1, text: 'x', weight: 100 }] },
+        { id: 10, question_type: 'multiple_choice_question', question_text: 'Q', points_possible: 0, answers: [{ id: 1, text: 'x', weight: 100 }, { id: 2, text: 'y', weight: 0 }] },
         1,
         true,
       ),
     )
     expect(out).toContain('a) x')
+  })
+
+  it('puts Type lines where the template does: after Points for MA and E, before it for the manual builds', () => {
+    const ma = formatQuestion(
+      { id: 11, question_type: 'multiple_answers_question', question_text: 'Pick', points_possible: 2, answers: [{ id: 1, text: 'A', weight: 100 }, { id: 2, text: 'B', weight: 0 }] },
+      1,
+      false,
+    )
+    expect(text(ma)).toEqual(['Points: 2', 'Type: MA', '1) Pick', '*a) A', 'b) B'])
+    expect(ma[1]).toMatch(/font-weight:bold;color:#ff0000;">Type: MA</)
+    expect(text(formatQuestion({ id: 12, question_type: 'essay_question', question_text: 'Explain', points_possible: 5 }, 2, false))).toEqual([
+      'Points: 5',
+      'Type: E',
+      '2) Explain',
+    ])
+    expect(text(formatQuestion({ id: 13, question_type: 'file_upload_question', question_text: 'Upload', points_possible: 5 }, 3, false))).toEqual([
+      'Type: File (manual build)',
+      'Points: 5',
+      '3) Upload',
+      'Show on-screen calculator',
+      'Limit File number:',
+      'Restrict File Types:',
+    ])
+  })
+
+  it('writes multiple dropdowns and text-only questions in the template layout', () => {
+    expect(
+      text(
+        formatQuestion(
+          {
+            id: 14,
+            question_type: 'multiple_dropdowns_question',
+            question_text: 'The [animal] says [sound].',
+            points_possible: 2,
+            answers: [
+              { id: 1, text: 'cow', weight: 100, blank_id: 'animal' },
+              { id: 2, text: 'cat', weight: 0, blank_id: 'animal' },
+              { id: 3, text: 'moo', weight: 100, blank_id: 'sound' },
+              { id: 4, text: 'woof', weight: 0, blank_id: 'sound' },
+            ],
+          },
+          4,
+          false,
+        ),
+      ),
+    ).toEqual(['Type: MD (manual build)', 'Points: 2', '4) The [animal] says [sound].', '[animal]', '*cow', 'cat', '[sound]', '*moo', 'woof'])
+    expect(text(formatQuestion({ id: 15, question_type: 'text_only_question', question_text: '<p>Read this first.</p>', points_possible: 0 }, 5, false))).toEqual([
+      'Type: Text only (manual build)',
+      'Text to display: Read this first.',
+    ])
   })
 })

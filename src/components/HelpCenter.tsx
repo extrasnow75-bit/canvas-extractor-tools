@@ -490,39 +490,43 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
           <Section id="quiz-extraction" title="Quiz extraction">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-3">
               <div>
-                <h4 className="text-sm font-black text-gray-900 mb-2">Classic Quizzes: supported question types</h4>
-                <ul className="list-disc list-inside space-y-1 text-sm text-gray-600">
-                  <li>Multiple Choice</li>
-                  <li>Multiple Answer (select all that apply)</li>
-                  <li>True / False</li>
-                  <li>Essay</li>
-                  <li>Short Answer</li>
-                  <li>Fill in Multiple Blanks</li>
-                  <li>Matching</li>
-                  <li>Numerical</li>
+                <h4 className="text-sm font-black text-gray-900 mb-2">Question format</h4>
+                <p className="text-sm text-gray-600">
+                  Classic and New Quizzes come out in the same document, laid out as the Template Quiz document shows (see
+                  Style &amp; formatting references), with its red bold <span className="font-bold text-red-600">Type:</span> lines:
+                </p>
+                <ul className="list-disc list-inside space-y-1 text-sm text-gray-600 mt-2">
+                  <li>Multiple Choice and True / False</li>
+                  <li>Multiple Answer (<span className="font-bold text-red-600">Type: MA</span>)</li>
+                  <li>Essay (<span className="font-bold text-red-600">Type: E</span>)</li>
+                  <li>Matching (<span className="font-bold text-red-600">Type: MT</span>), with any extra choices under “Additional Distractors”</li>
+                  <li>Fill in the Blank (<span className="font-bold text-red-600">Type: F</span>). With several blanks, each blank’s answers are listed under its name, such as [color].</li>
+                  <li>File Upload (<span className="font-bold text-red-600">Type: File</span>)</li>
+                  <li>Multiple Dropdowns, Classic only (<span className="font-bold text-red-600">Type: MD</span>)</li>
+                  <li>Text (No Question) (<span className="font-bold text-red-600">Type: Text only</span>)</li>
+                  <li>Numeric, Classic and New (<span className="font-bold text-red-600">Type: Numeric</span>)</li>
+                  <li>Categorization, New Quizzes only (<span className="font-bold text-red-600">Type: Categorize</span>)</li>
                 </ul>
                 <p className="text-sm text-gray-600 mt-2">
-                  All other question types are skipped, and a note at the end of each quiz says
-                  how many were left out.
+                  Other Classic question types (such as Formula) are skipped, and a note at the end of each quiz says how
+                  many were left out.
                 </p>
               </div>
 
               <div className="pt-3 border-t border-gray-200">
                 <h4 className="text-sm font-black text-gray-900 mb-1">New Quizzes</h4>
                 <p className="text-sm text-gray-600">
-                  New Quizzes come out in the same document, in the same format as Classic Quizzes: multiple choice,
-                  multiple answer, true/false, essay, file upload, matching, fill in the blank, numeric and formula. Question
-                  kinds that Classic Quizzes do not have are marked with red build-note tags:
+                  New Quiz kinds the template has no layout for are marked with red build-note tags:
                 </p>
                 <ul className="list-disc list-inside space-y-1 text-sm text-gray-600 mt-2">
                   <li><span className="font-bold text-red-600">[ordering]</span> the items, numbered in their correct order</li>
-                  <li><span className="font-bold text-red-600">[categorization]</span> each <span className="font-bold text-red-600">[category: Name]</span> with its items, and any items under <span className="font-bold text-red-600">[no category]</span></li>
                   <li><span className="font-bold text-red-600">[hot spot]</span> the question and its image. The correct area is drawn on the image in Canvas, so check it there.</li>
                   <li><span className="font-bold text-red-600">[stimulus]</span> a reading passage, followed by its questions</li>
                 </ul>
                 <p className="text-sm text-gray-600 mt-2">
-                  Questions stored in item banks cannot be read, so a red line under the quiz says how many were left out.
-                  If Canvas will not hand over a New Quiz's questions at all, the document says so under that quiz.
+                  Formula questions show the formula and its variables. Questions stored in item banks cannot be read, so a
+                  red line under the quiz says how many were left out. If Canvas will not hand over a New Quiz's questions
+                  at all, the document says so under that quiz.
                 </p>
               </div>
 
@@ -560,7 +564,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
               section says. These are style and formatting references. */}
           {/* Plain "&" — this is a string prop, not JSX text, so an entity would render raw. */}
           <Section id="resources-references" title="Style & formatting references">
-            <h4 className="text-sm font-black text-gray-900 mb-2">Content extraction</h4>
+            <h4 className="text-sm font-black text-gray-900 mb-2">Content Extraction</h4>
             <div className="space-y-3">
               <ResourceLink
                 label="Template Blueprint 5.0"
@@ -568,8 +572,12 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
               />
             </div>
 
-            <h4 className="text-sm font-black text-gray-900 mt-5 mb-2">Quiz extraction</h4>
+            <h4 className="text-sm font-black text-gray-900 mt-5 mb-2">Quiz Extraction</h4>
             <div className="space-y-3">
+              <ResourceLink
+                label="Template Quiz"
+                href="https://docs.google.com/document/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/edit?tab=t.0#heading=h.qet84pprm5t9"
+              />
               <ResourceLink
                 label="Quiz Questions Extraction Template"
                 href="https://docs.google.com/document/d/1zm9yRGtg4u9C3ddOVX7iNGrGp8gxDCrj9rbFY4GUtDM/edit?tab=t.0#heading=h.qet84pprm5t9"
@@ -580,7 +588,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
               />
             </div>
 
-            <h4 className="text-sm font-black text-gray-900 mt-5 mb-2">Rubric extraction</h4>
+            <h4 className="text-sm font-black text-gray-900 mt-5 mb-2">Rubric Extraction</h4>
             <div className="space-y-3">
               <ResourceLink
                 label="Rubric Example Point Ranges (MS Word version)"

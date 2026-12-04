@@ -78,3 +78,100 @@ export function warningLine(text: string): string {
 export function spacer(): string {
   return '<p style="margin:0;">&nbsp;</p>'
 }
+
+/*
+ * The Template Quiz document's question layouts, shared by Classic and New Quizzes.
+ *
+ * Its "Type:" lines are in red bold and tell the Canvas Quiz Generator, or the person building the
+ * quiz, which kind of question follows. For Multiple Answer, Essay, Matching and Fill in the Blank
+ * the line comes after "Points:"; for the manual-build kinds (File, Multiple Dropdowns, Text only,
+ * Categorize, Numeric) it comes before.
+ */
+
+/** "Type: MA", in the template's red bold. */
+export function typeLine(code: string): string {
+  return `${P_OPEN}<span style="font-weight:bold;color:${RED};">Type: ${escapeHtml(code)}</span></p>`
+}
+
+export const TYPE = {
+  multipleAnswer: 'MA',
+  essay: 'E',
+  matching: 'MT',
+  fillBlank: 'F (manual build)',
+  file: 'File (manual build)',
+  dropdowns: 'MD (manual build)',
+  textOnly: 'Text only (manual build)',
+  categorize: 'Categorize (manual build)',
+  numeric: 'Numeric (manual build)',
+} as const
+
+/** Kinds whose Type line goes above Points rather than below it. */
+const TYPE_FIRST = new Set<string>([TYPE.file, TYPE.dropdowns, TYPE.textOnly, TYPE.categorize, TYPE.numeric])
+
+/** The Points line and the Type line (if any), in the template's order. */
+export function pointsAndType(points: number | string, code?: string): string[] {
+  const p = line(`Points: ${points}`)
+  if (!code) return [p]
+  return TYPE_FIRST.has(code) ? [typeLine(code), p] : [p, typeLine(code)]
+}
+
+/** One accepted numeric answer, as the template's Numeric layout writes it. */
+export type NumericRequirement =
+  | { kind: 'exact'; answer: string }
+  | { kind: 'margin'; answer: string; margin: string; type: 'Absolute' | 'Percent' }
+  | { kind: 'range'; start: string; end: string }
+  | { kind: 'precise'; answer: string; precision: string; type: 'Decimal places' | 'Significant digits' }
+
+export function numericLines(r: NumericRequirement): string[] {
+  switch (r.kind) {
+    case 'exact':
+      return [line('Requirement: Exact response'), line(`Answer = ${r.answer}`)]
+    case 'margin':
+      return [line('Requirement: Margin of error'), line(`Answer = ${r.answer}`), line(`+/- = ${r.margin}`), line(`Type = ${r.type}`)]
+    case 'range':
+      return [line('Requirement: Within a range'), line(`Range start = ${r.start}`), line(`Range end = ${r.end}`)]
+    case 'precise':
+      return [line('Requirement: Precise response'), line(`Answer = ${r.answer}`), line(`Precision = ${r.precision}`), line(`Type = ${r.type}`)]
+  }
+}
+
+/** The File Upload layout's three settings lines, with what Canvas says where it says it. */
+export function fileUploadLines(s: { calculator?: string; fileCount?: string; fileTypes?: string } = {}): string[] {
+  const value = (v?: string) => (v ? ` ${v}` : '')
+  return [
+    line(`Show on-screen calculator${s.calculator ? `: ${s.calculator}` : ''}`),
+    line(`Limit File number:${value(s.fileCount)}`),
+    line(`Restrict File Types:${value(s.fileTypes)}`),
+  ]
+}
+
+/**
+ * A fill-in-the-blank or dropdown answer list. One blank: its answers lettered a), b) … Several:
+ * each blank's name in brackets, then its own answers, as the Multiple Dropdowns layout does.
+ * `star` puts an asterisk on an answer (dropdown choices); accepted typed answers take none.
+ */
+export function blankGroupLines(
+  groups: Array<{ name: string; answers: Array<{ text: string; star?: boolean; feedback?: string }> }>,
+  opts: { lettered: boolean; alwaysNamed?: boolean },
+): string[] {
+  const out: string[] = []
+  const named = opts.alwaysNamed || groups.length > 1
+  for (const g of groups) {
+    if (named) out.push(line(`[${g.name}]`))
+    g.answers.forEach((a, i) => {
+      const letter = indexToLetter(i)
+      const lead = opts.lettered ? `${letter}) ` : ''
+      out.push(line(`${a.star ? '*' : ''}${lead}${a.text}`))
+      if (a.feedback) {
+        out.push(feedbackLine(opts.lettered ? `Feedback for answer ${letter}:` : `Feedback for answer “${a.text}”:`, a.feedback))
+      }
+    })
+  }
+  return out
+}
+
+/** "Additional Distractors" and one line for each, as the Categorization layout ends. */
+export function distractorLines(distractors: string[]): string[] {
+  if (distractors.length === 0) return []
+  return [line('Additional Distractors'), ...distractors.map((d) => line(d))]
+}

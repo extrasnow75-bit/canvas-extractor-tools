@@ -22,15 +22,22 @@
 
 import { escapeHtml } from './blueprintFormat'
 import {
+  TYPE,
+  blankGroupLines,
+  distractorLines,
   feedbackLine,
   feedbackText,
+  fileUploadLines,
   indexToLetter,
   line,
   noteLine,
   num,
+  numericLines,
+  pointsAndType,
   spacer,
   stripHtml,
   taggedLine,
+  type NumericRequirement,
 } from './quizText'
 
 type Json = Record<string, unknown>
@@ -49,6 +56,8 @@ export interface NewQuizEntry {
   scoring_data?: Json | null
   properties?: Json | null
   answer_feedback?: Record<string, string> | null
+  /** 'none', 'basic' or 'scientific'. */
+  calculator_type?: string | null
   feedback?: { neutral?: string | null; correct?: string | null; incorrect?: string | null } | null
   /** Stimulus only. */
   body?: string
@@ -123,57 +132,76 @@ function choiceLines(entry: NewQuizEntry, choices: NewQuizChoice[], right: (c: N
   return out
 }
 
-/** A numeric question's accepted answer, in words, as the Classic numerical question writes it. */
-function numericText(a: Json): string {
+/** A numeric question's accepted answer, in the template's Numeric layout. */
+function numericRequirement(a: Json): NumericRequirement {
   switch (a.type) {
     case 'marginOfError':
-      return `${num(a.value as number)} (± ${num(a.margin as number)}${a.margin_type === 'percent' ? '%' : ''})`
+      return { kind: 'margin', answer: num(a.value as number), margin: num(a.margin as number), type: a.margin_type === 'percent' ? 'Percent' : 'Absolute' }
     case 'withinARange':
-      return `between ${num(a.start as number)} and ${num(a.end as number)}`
+      return { kind: 'range', start: num(a.start as number), end: num(a.end as number) }
     case 'preciseResponse':
-      return `${num(a.value as number)} (to ${num(a.precision as number)} ${a.precision_type === 'decimals' ? 'decimal places' : 'significant digits'})`
+      return {
+        kind: 'precise',
+        answer: num(a.value as number),
+        precision: num(a.precision as number),
+        type: a.precision_type === 'decimals' ? 'Decimal places' : 'Significant digits',
+      }
     default:
-      return num(a.value as number)
+      return { kind: 'exact', answer: num(a.value as number) }
   }
 }
 
-/** The fill-in-the-blank question text, each blank shown as a line, and its accepted answers. */
+/**
+ * Fill in the blank in the template's layout. One blank shows as "______" with its accepted answers
+ * lettered beneath; several show as [blank 1], [blank 2] … with each blank's answers under its name.
+ * A dropdown or word bank blank lists every choice, the right one starred.
+ */
 function fillBlank(entry: NewQuizEntry, n: number): { question: string; answers: string[] } {
   const data = asObject(entry.interaction_data)
   const scoring = asObject(entry.scoring_data)
   const blanks = asArray(data.blanks).map(asObject)
   const values = asArray(scoring.value).map(asObject)
-  const working = str(scoring.working_item_body)
-  // The working copy marks each blank with its answer between backticks: "The `sky` is blue."
-  const body = working
-    ? text(working).replace(/`[^`]*`/g, '______')
-    : text(str(entry.item_body).replace(/<span\b[^>]*\bid=["']blank_[^"']*["'][^>]*>[\s\S]*?<\/span>/gi, '______'))
-
-  const answers: string[] = []
-  let letter = 0
-  const many = Math.max(blanks.length, values.length) > 1
   const order = blanks.length > 0 ? blanks : values
-  order.forEach((b, i) => {
+  const many = order.length > 1
+  let count = 0
+  const mark = () => (many ? `[blank ${++count}]` : '______')
+  // The working copy marks each blank with its answer between backticks: "The `sky` is blue."
+  const working = str(scoring.working_item_body)
+  const body = working
+    ? text(working).replace(/`[^`]*`/g, mark)
+    : text(str(entry.item_body).replace(/<span\b[^>]*\bid=["']blank_[^"']*["'][^>]*>[\s\S]*?<\/span>/gi, mark))
+
+  const groups = order.map((b, i) => {
     const id = str(b.id)
     const blank = blanks.find((x) => str(x.id) === id) ?? b
     const scored = values.find((v) => str(v.id) === id) ?? values[i] ?? {}
     const scoredData = asObject(scored.scoring_data)
-    const prefix = many ? `[blank ${i + 1}] ` : ''
     const choices = choicesOf(blank.choices)
+    const name = `blank ${i + 1}`
     if (choices.length > 0) {
-      // A dropdown or word bank blank: every choice, the right one starred.
       const right = str(scoredData.value)
-      for (const c of choices) {
-        answers.push(line(`${str(c.id) === right ? '*' : ''}${indexToLetter(letter++)}) ${prefix}${text(c.item_body)}`))
-      }
-      return
+      return { name, answers: choices.map((c) => ({ text: text(c.item_body), star: str(c.id) === right })) }
     }
     const accepted = Array.isArray(scoredData.value)
       ? scoredData.value.map(str)
       : [str(scoredData.blank_text) || str(scoredData.value)]
-    for (const a of accepted.filter(Boolean)) answers.push(line(`*${indexToLetter(letter++)}) ${prefix}${a}`))
+    return { name, answers: accepted.filter(Boolean).map((t) => ({ text: t })) }
   })
-  return { question: `${n}) ${body}`, answers }
+  return { question: `${n}) ${body}`, answers: blankGroupLines(groups, { lettered: true }) }
+}
+
+/** What the File Upload layout's settings lines can say, from what the API gives. */
+function fileSettings(entry: NewQuizEntry): { calculator?: string; fileCount?: string; fileTypes?: string } {
+  const data = asObject(entry.interaction_data)
+  const props = asObject(entry.properties)
+  const calc = str(entry.calculator_type)
+  const types = data.allowed_types ?? data.file_types ?? props.allowed_types
+  const list = Array.isArray(types) ? types.map(str).filter(Boolean).join(', ') : str(types)
+  return {
+    calculator: calc ? (calc === 'none' ? 'No' : calc.charAt(0).toUpperCase() + calc.slice(1)) : undefined,
+    fileCount: data.restrict_count === false ? undefined : data.files_count != null ? str(data.files_count) : undefined,
+    fileTypes: list || undefined,
+  }
 }
 
 /** One question, numbered `n`. Its Points line, the question, its answers and its feedback. */
@@ -194,7 +222,7 @@ export function formatNewQuizQuestion(item: NewQuizItem, n: number): string[] {
       break
     }
     case 'multi-answer': {
-      out.push(line(`Points: ${points}`), line(question))
+      out.push(...pointsAndType(points, TYPE.multipleAnswer), line(question))
       const right = new Set(asArray(scoring.value).map(str))
       out.push(...choiceLines(entry, choicesOf(data.choices), (c) => right.has(str(c.id))))
       break
@@ -214,13 +242,13 @@ export function formatNewQuizQuestion(item: NewQuizItem, n: number): string[] {
       break
     }
     case 'essay':
-      out.push(line('Type: E'), line(`Points: ${points}`), line(question))
+      out.push(...pointsAndType(points, TYPE.essay), line(question))
       break
     case 'file-upload':
-      out.push(line('Type: File upload'), line(`Points: ${points}`), line(question))
+      out.push(...pointsAndType(points, TYPE.file), line(question), ...fileUploadLines(fileSettings(entry)))
       break
     case 'matching': {
-      out.push(line(`Points: ${points}`), line(question))
+      out.push(...pointsAndType(points, TYPE.matching), line(question))
       const pairs = asObject(scoring.value)
       const prompts = choicesOf(data.questions)
       const used = new Set<string>()
@@ -233,11 +261,12 @@ export function formatNewQuizQuestion(item: NewQuizItem, n: number): string[] {
       const extras = (asArray(editData.distractors).length > 0 ? asArray(editData.distractors) : asArray(data.answers))
         .map(str)
         .filter((a) => a && !used.has(a))
-      if (extras.length > 0) out.push(line(`Extra choices that match nothing: ${extras.join('; ')}`))
+      out.push(...distractorLines(extras))
       break
     }
     case 'categorization': {
-      out.push(line(`Points: ${points}`), taggedLine('categorization', question))
+      // The template's layout: "Category 1: Name", its items, then "Additional Distractors".
+      out.push(...pointsAndType(points, TYPE.categorize), line(question))
       const categories = asObject(data.categories)
       const items = asObject(data.distractors)
       const itemText = (id: unknown) => text(asObject(items[str(id)]).item_body)
@@ -245,21 +274,15 @@ export function formatNewQuizQuestion(item: NewQuizItem, n: number): string[] {
       const groups = asArray(scoring.value).map(asObject)
       const order = asArray(data.category_order).map(str)
       const ids = order.length > 0 ? order : groups.map((g) => str(g.id))
-      for (const id of ids) {
-        const name = text(asObject(categories[id]).item_body)
-        out.push(taggedLine(`category: ${name}`))
+      ids.forEach((id, i) => {
+        out.push(line(`Category ${i + 1}: ${text(asObject(categories[id]).item_body)}`))
         const group = groups.find((g) => str(g.id) === id)
         for (const itemId of asArray(asObject(group?.scoring_data).value)) {
           placed.add(str(itemId))
-          out.push(line(`- ${itemText(itemId)}`))
+          out.push(line(itemText(itemId)))
         }
-      }
-      const leftOver = Object.keys(items).filter((id) => !placed.has(id))
-      if (leftOver.length > 0) {
-        out.push(taggedLine('no category'))
-        for (const id of leftOver) out.push(line(`- ${itemText(id)}`))
-      }
-      out.push(taggedLine('categorization'))
+      })
+      out.push(...distractorLines(Object.keys(items).filter((id) => !placed.has(id)).map(itemText)))
       break
     }
     case 'ordering': {
@@ -279,12 +302,12 @@ export function formatNewQuizQuestion(item: NewQuizItem, n: number): string[] {
     case 'fill-blank':
     case 'rich-fill-blank': {
       const blank = fillBlank(entry, n)
-      out.push(line(`Points: ${points}`), line(blank.question), ...blank.answers)
+      out.push(...pointsAndType(points, TYPE.fillBlank), line(blank.question), ...blank.answers)
       break
     }
     case 'numeric': {
-      out.push(line(`Points: ${points}`), line(question))
-      asArray(scoring.value).map(asObject).forEach((a, i) => out.push(line(`*${indexToLetter(i)}) ${numericText(a)}`)))
+      out.push(...pointsAndType(points, TYPE.numeric), line(question))
+      for (const a of asArray(scoring.value).map(asObject)) out.push(...numericLines(numericRequirement(a)))
       break
     }
     case 'formula': {

@@ -18,7 +18,25 @@ import {
   CANVAS_CONCURRENCY,
 } from './canvasUtils'
 import { FONT, htmlDocument, escapeHtml, withReadingLayout } from './blueprintFormat'
-import { feedbackLine, feedbackText, indexToLetter, line, noteLine, num, spacer, stripHtml, warningLine } from './quizText'
+import {
+  TYPE,
+  blankGroupLines,
+  distractorLines,
+  feedbackLine,
+  feedbackText,
+  fileUploadLines,
+  indexToLetter,
+  line,
+  noteLine,
+  num,
+  numericLines,
+  pointsAndType,
+  spacer,
+  stripHtml,
+  typeLine,
+  warningLine,
+  type NumericRequirement,
+} from './quizText'
 import { bankNote, formatNewQuiz, type NewQuizItem } from './newQuizFormat'
 import { makeProgressReporter } from './canvasExport'
 import { consumeSavePath } from './savePaths'
@@ -92,13 +110,7 @@ export interface CanvasAnswer {
   precision?: number
 }
 
-/**
- * Question types whose every listed answer is an accepted, correct answer in Canvas: each answer
- * Canvas lists for a fill-in-the-blank or numerical question scores full marks.
- */
-const ALL_LISTED_CORRECT = new Set(['short_answer_question', 'fill_in_multiple_blanks_question', 'numerical_question'])
-
-// Matches the set used by the existing quiz extractor
+/** The Classic question types the document can write. Others are skipped, with a note. */
 const SUPPORTED_TYPES = new Set([
   'multiple_choice_question',
   'true_false_question',
@@ -106,18 +118,23 @@ const SUPPORTED_TYPES = new Set([
   'essay_question',
   'multiple_answers_question',
   'fill_in_multiple_blanks_question',
+  'multiple_dropdowns_question',
   'matching_question',
   'numerical_question',
+  'file_upload_question',
+  'text_only_question',
 ])
+
+/** Text-only "questions" hold no question, so they take no number. */
+export const isNumbered = (q: CanvasQuestion) => q.question_type !== 'text_only_question'
 
 function isSurvey(quizType: string): boolean {
   return quizType === 'survey' || quizType === 'graded_survey'
 }
 
+/** Equal scores on every choice of a choice question: Canvas gives no way to tell which is right. */
 function allWeightsEqualAndAmbiguous(answers: CanvasAnswer[], questionType: string): boolean {
-  if (questionType === 'multiple_answers_question') return false
-  // Every accepted answer to these is correct, so equal scores are expected, not ambiguous.
-  if (ALL_LISTED_CORRECT.has(questionType)) return false
+  if (questionType !== 'multiple_choice_question' && questionType !== 'true_false_question') return false
   if (answers.length <= 1) return false
   const first = answers[0].weight
   return answers.every((a) => a.weight === first)
@@ -129,25 +146,42 @@ function answerText(answer: CanvasAnswer): string {
   return ''
 }
 
-/** A numerical question's accepted answer, in words: "5 (± 0.5)", "between 1 and 3". */
-function numericalText(a: CanvasAnswer): string {
+/** A numerical question's accepted answer, in the template's Numeric layout. */
+function numericalRequirement(a: CanvasAnswer): NumericRequirement {
   switch (a.numerical_answer_type) {
     case 'range_answer':
-      return `between ${num(a.start)} and ${num(a.end)}`
+      return { kind: 'range', start: num(a.start), end: num(a.end) }
     case 'precision_answer':
-      return `${num(a.approximate)} (to ${num(a.precision)} significant digits)`
+      return { kind: 'precise', answer: num(a.approximate), precision: num(a.precision), type: 'Significant digits' }
     default:
-      return a.margin ? `${num(a.exact)} (± ${num(a.margin)})` : num(a.exact)
+      return a.margin
+        ? { kind: 'margin', answer: num(a.exact), margin: num(a.margin), type: 'Absolute' }
+        : { kind: 'exact', answer: num(a.exact) }
   }
 }
 
+/** Answers grouped by the blank they fill, in Canvas's order. */
+function byBlank(answers: CanvasAnswer[]): Array<{ name: string; answers: CanvasAnswer[] }> {
+  const groups: Array<{ name: string; answers: CanvasAnswer[] }> = []
+  for (const a of answers) {
+    const name = a.blank_id ?? ''
+    let g = groups.find((x) => x.name === name)
+    if (!g) groups.push((g = { name, answers: [] }))
+    g.answers.push(a)
+  }
+  return groups
+}
+
+const answerFeedback = (a: CanvasAnswer) => feedbackText(a.comments_html, a.comments)
+
 /**
- * Formats one question exactly as the existing quiz extractor does:
- *   Type: E          ← essay only
+ * Formats one question as the Template Quiz document lays it out:
  *   Points: N
+ *   Type: MA         ← red bold, for the kinds the template gives a Type line
  *   N) Question text
  *   *a) Correct      ← asterisk = correct
- *    b) Wrong
+ *   b) Wrong
+ * then any feedback, labelled in bold red.
  */
 export function formatQuestion(
   question: CanvasQuestion,
@@ -158,41 +192,78 @@ export function formatQuestion(
   const qType = question.question_type
   const points = question.points_possible ?? 1
   const qText = stripHtml(question.question_text)
+  const answers = question.answers ?? []
+  const numbered = line(`${num}) ${qText}`)
 
-  if (qType === 'essay_question') out.push(line('Type: E'))
-  out.push(line(`Points: ${points}`))
-  out.push(line(`${num}) ${qText}`))
-
-  if (qType === 'matching_question') {
-    // Canvas keeps each pair's two sides in separate fields; the main text is empty. Each pair is
-    // the right answer, so none carries an asterisk.
-    const answers = question.answers ?? []
-    answers.forEach((ans, idx) => {
-      const left = (ans.left ?? answerText(ans)).trim()
-      const right = (ans.right ?? '').trim()
-      out.push(line(`${indexToLetter(idx)}) ${left} = ${right}`))
-      const said = feedbackText(ans.comments_html, ans.comments)
-      if (said) out.push(feedbackLine(`Feedback for answer ${indexToLetter(idx)}:`, said))
-    })
-    const extras = (question.matching_answer_incorrect_matches ?? '')
-      .split('\n')
-      .map((t) => t.trim())
-      .filter(Boolean)
-    if (extras.length > 0) out.push(line(`Extra choices that match nothing: ${extras.join('; ')}`))
-  } else if (qType !== 'essay_question') {
-    const answers = question.answers ?? []
-    const hideAsterisks = suppressCorrect || allWeightsEqualAndAmbiguous(answers, qType)
-    // Several blanks: say which blank each accepted answer fills, as Canvas groups them.
-    const blanks = new Set(answers.map((a) => a.blank_id).filter(Boolean))
-    answers.forEach((ans, idx) => {
-      const letter = indexToLetter(idx)
-      const text = qType === 'numerical_question' ? numericalText(ans) : answerText(ans)
-      const blank = blanks.size > 1 && ans.blank_id ? `[${ans.blank_id}] ` : ''
-      const correct = !hideAsterisks && ans.weight > 0
-      out.push(line(`${correct ? '*' : ''}${letter}) ${blank}${text}`))
-      const said = feedbackText(ans.comments_html, ans.comments)
-      if (said) out.push(feedbackLine(`Feedback for answer ${letter}:`, said))
-    })
+  switch (qType) {
+    case 'text_only_question':
+      out.push(typeLine(TYPE.textOnly), line(`Text to display: ${qText}`))
+      break
+    case 'essay_question':
+      out.push(...pointsAndType(points, TYPE.essay), numbered)
+      break
+    case 'file_upload_question':
+      out.push(...pointsAndType(points, TYPE.file), numbered, ...fileUploadLines())
+      break
+    case 'matching_question': {
+      // Canvas keeps each pair's two sides in separate fields; the main text is empty. Each pair is
+      // the right answer, so none carries an asterisk.
+      out.push(...pointsAndType(points, TYPE.matching), numbered)
+      answers.forEach((ans, idx) => {
+        const left = (ans.left ?? answerText(ans)).trim()
+        const right = (ans.right ?? '').trim()
+        out.push(line(`${indexToLetter(idx)}) ${left} = ${right}`))
+        const said = answerFeedback(ans)
+        if (said) out.push(feedbackLine(`Feedback for answer ${indexToLetter(idx)}:`, said))
+      })
+      const extras = (question.matching_answer_incorrect_matches ?? '')
+        .split('\n')
+        .map((t) => t.trim())
+        .filter(Boolean)
+      out.push(...distractorLines(extras))
+      break
+    }
+    case 'short_answer_question':
+    case 'fill_in_multiple_blanks_question': {
+      // Every listed answer is an accepted one, so the template lists them without asterisks.
+      out.push(...pointsAndType(points, TYPE.fillBlank), numbered)
+      const groups = byBlank(answers).map((g) => ({
+        name: g.name,
+        answers: g.answers.map((a) => ({ text: answerText(a), feedback: answerFeedback(a) })),
+      }))
+      out.push(...blankGroupLines(groups, { lettered: true }))
+      break
+    }
+    case 'multiple_dropdowns_question': {
+      out.push(...pointsAndType(points, TYPE.dropdowns), line(`${num}) ${qText}`))
+      const groups = byBlank(answers).map((g) => ({
+        name: g.name,
+        answers: g.answers.map((a) => ({ text: answerText(a), star: !suppressCorrect && a.weight > 0, feedback: answerFeedback(a) })),
+      }))
+      out.push(...blankGroupLines(groups, { lettered: false, alwaysNamed: true }))
+      break
+    }
+    case 'numerical_question': {
+      out.push(...pointsAndType(points, TYPE.numeric), numbered)
+      for (const a of answers) {
+        out.push(...numericLines(numericalRequirement(a)))
+        const said = answerFeedback(a)
+        if (said) out.push(feedbackLine('Feedback for this answer:', said))
+      }
+      break
+    }
+    default: {
+      // Multiple choice, true/false, multiple answers.
+      out.push(...pointsAndType(points, qType === 'multiple_answers_question' ? TYPE.multipleAnswer : undefined), numbered)
+      const hideAsterisks = suppressCorrect || allWeightsEqualAndAmbiguous(answers, qType)
+      answers.forEach((ans, idx) => {
+        const letter = indexToLetter(idx)
+        const correct = !hideAsterisks && ans.weight > 0
+        out.push(line(`${correct ? '*' : ''}${letter}) ${answerText(ans)}`))
+        const said = answerFeedback(ans)
+        if (said) out.push(feedbackLine(`Feedback for answer ${letter}:`, said))
+      })
+    }
   }
 
   const general = feedbackText(question.neutral_comments_html, question.neutral_comments)
@@ -451,10 +522,11 @@ export async function buildQuizzesHtml(
       parts.push(line('No supported question types found in this quiz.'))
     }
 
-    supported.forEach((q, idx) => {
-      parts.push(...formatQuestion(q, idx + 1, suppressCorrect))
+    let n = 0
+    for (const q of supported) {
+      parts.push(...formatQuestion(q, isNumbered(q) ? ++n : n, suppressCorrect))
       parts.push(spacer())
-    })
+    }
 
     if (skipped > 0) {
       parts.push(noteLine(`Note: ${skipped} question${skipped > 1 ? 's were' : ' was'} skipped (unsupported question type).`))

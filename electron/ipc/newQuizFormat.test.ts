@@ -60,15 +60,15 @@ describe('formatNewQuizQuestion', () => {
         2,
       ),
     )
-    expect(multi.slice(2)).toEqual(['*a) A', 'b) B', '*c) C'])
+    expect(multi).toEqual(['Points: 2', 'Type: MA', '2) Pick two', '*a) A', 'b) B', '*c) C'])
     const tf = text(formatNewQuizQuestion(item({ interaction_type_slug: 'true-false', item_body: 'Sky is blue', scoring_data: { value: false } }), 3))
     expect(tf.slice(2)).toEqual(['a) True', '*b) False'])
   })
 
-  it('marks an essay with Type: E', () => {
+  it('marks an essay with Type: E after Points, as the template does', () => {
     expect(text(formatNewQuizQuestion(item({ interaction_type_slug: 'essay', item_body: 'Explain.' }), 4))).toEqual([
-      'Type: E',
       'Points: 2',
+      'Type: E',
       '4) Explain.',
     ])
   })
@@ -87,7 +87,7 @@ describe('formatNewQuizQuestion', () => {
     expect(lines[1]).toMatch(/font-weight:bold;color:#ff0000;">\[ordering\]<\/span>/)
   })
 
-  it('writes each category with its items, and the items that fit none under [no category]', () => {
+  it('writes categorization in the template layout, distractors last', () => {
     const out = text(
       formatNewQuizQuestion(
         item({
@@ -104,15 +104,15 @@ describe('formatNewQuizQuestion', () => {
       ),
     )
     expect(out).toEqual([
+      'Type: Categorize (manual build)',
       'Points: 2',
-      '[categorization] 1) Sort the animals',
-      '[category: Birds]',
-      '- Robin',
-      '[category: Fish]',
-      '- Trout',
-      '[no category]',
-      '- Rock',
-      '[categorization]',
+      '1) Sort the animals',
+      'Category 1: Birds',
+      'Robin',
+      'Category 2: Fish',
+      'Trout',
+      'Additional Distractors',
+      'Rock',
     ])
   })
 
@@ -142,7 +142,7 @@ describe('formatNewQuizQuestion', () => {
         1,
       ),
     )
-    expect(out.slice(2)).toEqual(['a) Dog = Bark', 'b) Cat = Meow', 'Extra choices that match nothing: Moo'])
+    expect(out).toEqual(['Points: 2', 'Type: MT', '1) Match', 'a) Dog = Bark', 'b) Cat = Meow', 'Additional Distractors', 'Moo'])
   })
 
   it('writes fill in the blank with a line for each blank and its accepted answers', () => {
@@ -170,14 +170,42 @@ describe('formatNewQuizQuestion', () => {
     )
     expect(out).toEqual([
       'Points: 2',
-      '1) The sky is ______ and grass is ______.',
-      '*a) [blank 1] blue',
-      '*b) [blank 2] green',
-      'c) [blank 2] red',
+      'Type: F (manual build)',
+      '1) The sky is [blank 1] and grass is [blank 2].',
+      '[blank 1]',
+      'a) blue',
+      '[blank 2]',
+      '*a) green',
+      'b) red',
     ])
   })
 
-  it('writes numeric answers in words', () => {
+  it('shows a single blank as a line, with its accepted answers lettered and unstarred', () => {
+    const out = text(
+      formatNewQuizQuestion(
+        item({
+          interaction_type_slug: 'rich-fill-blank',
+          item_body: 'x',
+          interaction_data: { blanks: [{ id: 'b1', answer_type: 'openEntry' }] },
+          scoring_data: { value: [{ id: 'b1', scoring_data: { value: ['blue', 'Blue'] } }], working_item_body: 'The sky is `blue`.' },
+        }),
+        1,
+      ),
+    )
+    expect(out).toEqual(['Points: 2', 'Type: F (manual build)', '1) The sky is ______.', 'a) blue', 'b) Blue'])
+  })
+
+  it('writes file upload settings where the API gives them', () => {
+    const out = text(
+      formatNewQuizQuestion(
+        item({ interaction_type_slug: 'file-upload', item_body: 'Upload it', calculator_type: 'none', interaction_data: { files_count: 2, restrict_count: true } }),
+        1,
+      ),
+    )
+    expect(out).toEqual(['Type: File (manual build)', 'Points: 2', '1) Upload it', 'Show on-screen calculator: No', 'Limit File number: 2', 'Restrict File Types:'])
+  })
+
+  it('writes numeric answers in the template layout', () => {
     const out = text(
       formatNewQuizQuestion(
         item({
@@ -188,7 +216,20 @@ describe('formatNewQuizQuestion', () => {
         1,
       ),
     )
-    expect(out.slice(2)).toEqual(['*a) 5', '*b) 10 (± 1)', '*c) between 1 and 3'])
+    expect(out).toEqual([
+      'Type: Numeric (manual build)',
+      'Points: 2',
+      '1) How many?',
+      'Requirement: Exact response',
+      'Answer = 5',
+      'Requirement: Margin of error',
+      'Answer = 10',
+      '+/- = 1',
+      'Type = Absolute',
+      'Requirement: Within a range',
+      'Range start = 1',
+      'Range end = 3',
+    ])
   })
 
   it('names a question kind it does not know rather than guessing', () => {
@@ -210,11 +251,11 @@ describe('formatNewQuiz', () => {
     const result = formatNewQuiz(items)
     const out = text(result.parts).filter((l) => l.trim())
     expect(out).toEqual([
-      'Type: E', 'Points: 2', '1) First',
+      'Points: 2', 'Type: E', '1) First',
       '[stimulus] Passage\nOnce upon a time.',
       '[stimulus]',
-      'Type: E', 'Points: 2', '2) About the passage',
-      'Type: E', 'Points: 2', '3) Last',
+      'Points: 2', 'Type: E', '2) About the passage',
+      'Points: 2', 'Type: E', '3) Last',
     ])
     expect(result.questions).toBe(3)
     expect(result.bankQuestions).toBe(4)
