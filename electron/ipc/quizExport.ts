@@ -16,7 +16,7 @@ import {
   mapWithConcurrency,
   CANVAS_CONCURRENCY,
 } from './canvasUtils'
-import { FONT, htmlDocument, escapeHtml, withReadingLayout } from './blueprintFormat'
+import { FONT, RED, htmlDocument, escapeHtml, withReadingLayout } from './blueprintFormat'
 import { makeProgressReporter } from './canvasExport'
 import { consumeSavePath } from './savePaths'
 
@@ -55,10 +55,20 @@ export interface CanvasQuestion {
   answers?: CanvasAnswer[]
   /** Matching only: the wrong choices offered on the right-hand side, one per line. */
   matching_answer_incorrect_matches?: string | null
+  /** Feedback shown after answering: to everyone, for a right answer, for a wrong one. */
+  neutral_comments?: string | null
+  neutral_comments_html?: string | null
+  correct_comments?: string | null
+  correct_comments_html?: string | null
+  incorrect_comments?: string | null
+  incorrect_comments_html?: string | null
 }
 
 export interface CanvasAnswer {
   id: number
+  /** Feedback shown to a student who chose this answer. */
+  comments?: string | null
+  comments_html?: string | null
   text?: string
   html?: string
   weight: number
@@ -154,6 +164,24 @@ function line(text: string): string {
   return `<p style="font-family:${FONT};font-size:12pt;margin:0;">${safe}</p>`
 }
 
+/** Feedback as Canvas holds it: the formatted copy when there is one, otherwise the plain one. */
+function feedbackText(html: string | null | undefined, plain: string | null | undefined): string {
+  if (html?.trim()) return stripHtml(html)
+  return (plain ?? '').trim()
+}
+
+/**
+ * One piece of feedback: its kind in bold red, as the build notes are written, then the
+ * feedback itself in ordinary black text, word for word.
+ */
+function feedbackLine(label: string, text: string): string {
+  const safe = escapeHtml(text).replace(/\n/g, '<br>')
+  return (
+    `<p style="font-family:${FONT};font-size:12pt;margin:0;">` +
+    `<span style="font-weight:bold;color:${RED};">${escapeHtml(label)}</span> ${safe}</p>`
+  )
+}
+
 function spacer(): string {
   return '<p style="margin:0;">&nbsp;</p>'
 }
@@ -188,6 +216,8 @@ export function formatQuestion(
       const left = (ans.left ?? answerText(ans)).trim()
       const right = (ans.right ?? '').trim()
       out.push(line(`${indexToLetter(idx)}) ${left} = ${right}`))
+      const said = feedbackText(ans.comments_html, ans.comments)
+      if (said) out.push(feedbackLine(`Feedback for answer ${indexToLetter(idx)}:`, said))
     })
     const extras = (question.matching_answer_incorrect_matches ?? '')
       .split('\n')
@@ -205,8 +235,17 @@ export function formatQuestion(
       const blank = blanks.size > 1 && ans.blank_id ? `[${ans.blank_id}] ` : ''
       const correct = !hideAsterisks && ans.weight > 0
       out.push(line(`${correct ? '*' : ''}${letter}) ${blank}${text}`))
+      const said = feedbackText(ans.comments_html, ans.comments)
+      if (said) out.push(feedbackLine(`Feedback for answer ${letter}:`, said))
     })
   }
+
+  const general = feedbackText(question.neutral_comments_html, question.neutral_comments)
+  const right = feedbackText(question.correct_comments_html, question.correct_comments)
+  const wrong = feedbackText(question.incorrect_comments_html, question.incorrect_comments)
+  if (general) out.push(feedbackLine('General feedback:', general))
+  if (right) out.push(feedbackLine('Correct answer feedback:', right))
+  if (wrong) out.push(feedbackLine('Incorrect answer feedback:', wrong))
 
   return out
 }

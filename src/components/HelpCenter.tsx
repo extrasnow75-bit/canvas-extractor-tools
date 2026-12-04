@@ -450,8 +450,9 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
               </p>
               <p className="text-sm text-gray-600">
                 Before anything is made, you choose how to arrange the settings tabs.{' '}
-                <span className="font-bold">Group matching settings</span> puts items whose settings all match on one tab;
-                a row that differs between them, such as Points, lists each item’s value.{' '}
+                <span className="font-bold">Group matching settings</span> puts items whose dropdowns and tick boxes all
+                match on one tab. Typed values such as Points, Assignment Group or number of attempts may differ; those rows
+                list each item’s value.{' '}
                 <span className="font-bold">One tab per item</span> gives every assignment, discussion and quiz its own
                 tab. Under Advanced you can rename tabs, move items between them, and decide on near matches.
               </p>

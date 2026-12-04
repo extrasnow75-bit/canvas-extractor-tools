@@ -87,6 +87,7 @@ const INTERESTING = new Set([
   'section',
   'nav',
   'h2',
+  'hr',
 ])
 
 /** How far past a `<details>` or `<figure>` to look for the child that identifies it. */
@@ -188,7 +189,18 @@ export function classifyTemplate(tagName: string, tag: string, after: string): s
       // Rounded blue box. Both halves are required: a square blue border is ordinary markup.
       if (borders(s).includes('#0033a0') && s.has('border-radius')) return 'Styled Border'
       if (hasClass(tag, 'grid-row')) return 'Side-by-Side Images'
+      // An empty bar painted brand blue: the thick line that closes a discussion.
+      if (bg.includes('#0033a0') && /^\s*<\/div\s*>/i.test(after)) return 'Bold Blue Line'
       return null
+    }
+
+    case 'hr': {
+      // A divider coloured brand blue (by its border or its fill) is the Bold Blue Line. A plain
+      // <hr> is an ordinary divider and gets nothing.
+      const s = styleOf(tag)
+      return borders(s).includes('#0033a0') || background(s).includes('#0033a0') || (s.get('color') ?? '').includes('#0033a0')
+        ? 'Bold Blue Line'
+        : null
     }
 
     case 'aside': {
@@ -313,4 +325,21 @@ export function annotateStyledHtml(html: string, marker: MarkerRenderer): string
     const label = classifyTemplate(name, tag, html.slice(start, start + LOOKAHEAD))
     return label ? marker(label, INLINE_LABELS.has(label)) + tag : tag
   })
+}
+
+/** Index just past the close tag that matches an element whose open tag ends at `from`. */
+export function findClose(html: string, from: number, tag: string): { innerEnd: number; end: number } | null {
+  const re = new RegExp(`<(/?)${tag}\\b(?:[^>"']|"[^"]*"|'[^']*')*>`, 'gi')
+  re.lastIndex = from
+  let depth = 1
+  let m: RegExpExecArray | null
+  while ((m = re.exec(html))) {
+    if (m[1]) {
+      depth--
+      if (depth === 0) return { innerEnd: m.index, end: m.index + m[0].length }
+    } else if (!/\/>$/.test(m[0])) {
+      depth++
+    }
+  }
+  return null
 }

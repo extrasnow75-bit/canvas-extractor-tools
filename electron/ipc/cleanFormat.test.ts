@@ -37,22 +37,64 @@ const text = (html: string) => html.replace(/<[^>]+>/g, '')
 describe('QA extraction recognises the current templates', () => {
   const marked = (html: string) => text(formatCanvasBody(html))
   it.each([
-    ['aside callout', CALLOUT_ASIDE, '[Callout Box]'],
-    ['div callout', CALLOUT_NOTE, '[Callout Box]'],
-    ['alert', ALERT, '[Alert Box]'],
-    ['nav bar', NAV, '[Horizontal Bar]'],
+    ['aside callout', CALLOUT_ASIDE, '[callout box]'],
+    ['div callout', CALLOUT_NOTE, '[callout box]'],
+    ['alert', ALERT, '[alert box]'],
+    ['nav bar', NAV, '[horizontal bar]'],
     ['branded border', BRANDED, '[Branded Border]'],
     ['multi-step accordion', '<details style="border-radius: 6px;"><summary style="padding:10px">T</summary></details>', '[Styled Dropdown]'],
-    ['plain accordion', DETAILS, '[Dropdown]'],
+    ['plain accordion', DETAILS, '[dropdown]'],
     ['lettered list', '<ol type="a"><li>x</li></ol>', '[Lettered List]'],
     ['horizontal definitions', '<dl><div><dt style="display: inline;">T</dt><dd>D</dd></div></dl>', '[Horizontal Definition List]'],
-    ['styled border section', '<section style="border-radius: 16px; border: 3px solid #0033a0;"><p>x</p></section>', '[Styled Border]'],
+    ['styled border section', '<section style="border-radius: 16px; border: 3px solid #0033a0;"><p>x</p></section>', '[styled border]'],
   ])('%s', (_name, html, label) => {
     expect(marked(html)).toContain(label)
   })
 
   it('leaves a plain numbered list unmarked', () => {
     expect(marked('<ol type="1"><li>x</li></ol>')).not.toContain('[')
+  })
+})
+
+describe('Special Formatting Build Notes', () => {
+  const marked = (html: string) => text(formatCanvasBody(html)).replace(/\s+/g, ' ').trim()
+  const DASHES = '-'.repeat(66)
+
+  it('wraps a callout box in tags, then the dashed line', () => {
+    expect(marked(CALLOUT_NOTE)).toBe(`[callout box] Important: Details. [callout box]${DASHES}`)
+  })
+
+  it('wraps an alert box', () => {
+    expect(marked(ALERT)).toMatch(/^\[alert box\] Warning Heading.*Text\. \[alert box\]-+$/)
+  })
+
+  it('names a dropdown and its summary', () => {
+    expect(marked(DETAILS)).toBe(`[dropdown] [summary text] Dropdown Title [summary text]Body text. [dropdown]${DASHES}`)
+  })
+
+  it('wraps a quote with its citation', () => {
+    expect(marked(QUOTE)).toBe(`[quote] “Quote”— Author [quote]${DASHES}`)
+  })
+
+  it('wraps a horizontal bar', () => {
+    expect(marked(NAV)).toBe(`[horizontal bar] Select Next to continue [horizontal bar]${DASHES}`)
+  })
+
+  it('marks a bold blue line, as an <hr> or an empty blue bar', () => {
+    expect(marked('<p>End</p><hr style="border-top: 6px solid #0033a0;">')).toBe(`End[bold blue line]${DASHES}`)
+    expect(marked('<div style="height: 6px; background-color: #0033a0;"></div>')).toBe(`[bold blue line]${DASHES}`)
+    expect(marked('<hr>')).toBe('')
+  })
+
+  it('tags each of two nested templates', () => {
+    const out = marked(`<div class="callout-left" style="border-left: 15px solid #0033a0; background-color: #f6f7f9;">${DETAILS}</div>`)
+    expect(out.match(/\[callout box\]/g)).toHaveLength(2)
+    expect(out.match(/\[dropdown\]/g)).toHaveLength(2)
+  })
+
+  it('leaves the other templates with their single label', () => {
+    expect(marked(BRANDED)).toContain('[Branded Border]')
+    expect(marked(STYLED_TABLE)).toContain('[Styled Table]')
   })
 })
 

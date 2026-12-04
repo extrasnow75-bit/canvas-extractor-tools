@@ -555,7 +555,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             </div>
             <p className="text-xs text-gray-600 -mt-1">
               {mode === 'group'
-                ? 'Items with identical settings share a tab, so there are fewer tabs to check. A row that differs, such as Points, lists each item’s value.'
+                ? 'Items whose dropdowns and tick boxes all match share a tab, so there are fewer tabs to check. Typed values such as Points or Assignment Group may differ; those rows list each item’s value.'
                 : 'Every assignment, discussion and quiz gets its own tab, even when its settings match another one.'}
               {edited && <span className="text-amber-800"> Switching resets the renames and moves you made under Advanced.</span>}
             </p>

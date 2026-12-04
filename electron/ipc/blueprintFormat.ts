@@ -17,6 +17,7 @@
 // thread. See the constant's own comment for the measurements that set the number.
 import { annotateStyledHtml, background, hasClass, MAX_SCANNED_BODY_BYTES, styleOf } from './styledHtml'
 import { replaceEmbeddedMedia } from './embeddedMedia'
+import { writeBuildNotes, type BuildNoteRenderer } from './buildNotes'
 import { highlightBrokenLinks, unlinkBareEmails } from './brokenLinks'
 
 export const DEEP_BLUE = '#0033a0' // due-header text
@@ -632,6 +633,20 @@ function styledHtmlMarker(label: string, inline: boolean): string {
 }
 
 /**
+ * The Special Formatting Build Notes: each tag in the same Arial 11pt bold red as the other
+ * markers, and the dashed line that closes a note in bold black, as the template draws it.
+ */
+export const BUILD_NOTE_DASHES = '-'.repeat(66)
+const BUILD_NOTE_STYLE: BuildNoteRenderer = {
+  tag: (text) =>
+    `<span style="font-family:${FONT};font-size:11pt;font-weight:bold;color:${RED};">[${escapeHtml(text)}]</span>`,
+  rule: () =>
+    `<p style="${NO_INDENT}margin-top:0;margin-bottom:0;">` +
+    `<span style="font-family:${FONT};font-size:11pt;font-weight:bold;color:${BLACK};">${BUILD_NOTE_DASHES}</span></p>`,
+  paragraph: (inner) => `<p style="${BODY_RUN}${NO_INDENT}margin-top:0;margin-bottom:0;">${inner}</p>`,
+}
+
+/**
  * Convert heading tags inside a Canvas HTML body to Blueprint style: an 11pt Arial
  * paragraph whose text is bold black, followed by a bold red "(H1)…(H6)" level tag, and
  * name each piece of stylized HTML with a red bold marker of its own.
@@ -687,7 +702,10 @@ export function formatCanvasBody(
       `<span style="font-family:${FONT};font-size:11pt;font-weight:bold;color:${RED};">${escapeHtml(text)}:</span>`,
   })
   let out = annotateStyledHtml(
-    highlightBrokenLinks(highlightCanvasLinks(normalizeCanvasImages(unlinkBareEmails(withEmbeds), baseUrl, fileNames), baseUrl)),
+    writeBuildNotes(
+      highlightBrokenLinks(highlightCanvasLinks(normalizeCanvasImages(unlinkBareEmails(withEmbeds), baseUrl, fileNames), baseUrl)),
+      BUILD_NOTE_STYLE,
+    ),
     styledHtmlMarker,
   )
   // Same ceiling, same reason as the passes above: the quote-aware alternation scans to

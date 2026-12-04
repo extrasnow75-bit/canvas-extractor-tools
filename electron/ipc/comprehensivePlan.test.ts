@@ -83,9 +83,15 @@ describe('fingerprint and differences', () => {
   })
 
   it('lists the settings that differ, as a person reads them', () => {
+    const a = quiz(1, 'A', { 'Time Limit': true, 'Shuffle Answers': true })
+    const b = quiz(2, 'B', { 'Time Limit': true, 'Shuffle Answers': false })
+    expect(differences(a, b)).toEqual([{ label: 'Shuffle Answers', here: 'Yes', there: 'No' }])
+  })
+
+  it('ignores typed values: only dropdowns and tick boxes keep items apart', () => {
     const a = quiz(1, 'A', { 'Time Limit': true, time_limit_minutes: '30 minutes' })
     const b = quiz(2, 'B', { 'Time Limit': true, time_limit_minutes: '45 minutes' })
-    expect(differences(a, b)).toEqual([{ label: 'Time Limit (details)', here: '30 minutes', there: '45 minutes' }])
+    expect(differences(a, b)).toEqual([])
   })
 
   it('never compares different kinds', () => {
@@ -95,7 +101,7 @@ describe('fingerprint and differences', () => {
 
 describe('proposePlan', () => {
   const quizzes = [1, 2, 3].map((n) => quiz(n, `Module ${n} Quiz`, { 'Shuffle Answers': true, 'Time Limit': true, time_limit_minutes: '30 minutes' }))
-  const nearQuiz = quiz(8, 'Module 8 Quiz', { 'Shuffle Answers': true, 'Time Limit': true, time_limit_minutes: '45 minutes' })
+  const nearQuiz = quiz(8, 'Module 8 Quiz', { 'Shuffle Answers': false, 'Time Limit': true, time_limit_minutes: '45 minutes' })
   const odd = quiz(9, 'Final Exam', { 'Shuffle Answers': false, 'Time Limit': false, 'Allow Multiple Attempts': true, 'Require a student access code': true })
 
   it('groups identical items and keeps the course tab on its own', () => {
@@ -111,7 +117,7 @@ describe('proposePlan', () => {
     const plan = proposePlan([...quizzes, nearQuiz, odd], true)
     expect(plan.tabs).toHaveLength(3)
     expect(plan.near).toEqual([
-      { itemKey: 'quiz-8', tabId: plan.tabs[0].id, diffs: [{ label: 'Time Limit (details)', here: '45 minutes', there: '30 minutes' }] },
+      { itemKey: 'quiz-8', tabId: plan.tabs[0].id, diffs: [{ label: 'Shuffle Answers', here: 'No', there: 'Yes' }] },
     ])
   })
 

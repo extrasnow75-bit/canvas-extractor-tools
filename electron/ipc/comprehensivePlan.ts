@@ -100,9 +100,15 @@ export function display(v: boolean | string): string {
   return v
 }
 
-/** The rows that decide whether two items can share a tab. */
+/**
+ * The rows that decide whether two items can share a tab: the dropdowns and tick boxes. A typed
+ * value (points, assignment group, number of attempts) never keeps items apart; on a shared tab
+ * it lists each item's own value instead.
+ */
 function comparedRows(tab: SettingsTab): TemplateRow[] {
-  return tab.template.rows.filter((r) => r.kind !== 'note' && !r.fixed && !PER_ITEM_KEYS.has(r.key))
+  return tab.template.rows.filter(
+    (r) => (r.kind === 'checkbox' || r.kind === 'dropdown') && !r.fixed && !PER_ITEM_KEYS.has(r.key),
+  )
 }
 
 /** Two tabs share a fingerprint exactly when every compared row reads the same. */

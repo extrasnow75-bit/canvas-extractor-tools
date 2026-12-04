@@ -7,6 +7,46 @@ const { formatQuestion } = await import('./quizExport')
 const text = (lines: string[]) => lines.map((l) => l.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&'))
 
 describe('formatQuestion', () => {
+  it('copies question and answer feedback word for word, each labelled in bold red', () => {
+    const lines = formatQuestion(
+      {
+        id: 9,
+        question_type: 'multiple_choice_question',
+        question_text: 'Which bird?',
+        points_possible: 1,
+        neutral_comments_html: '<p>Birds have feathers.</p>',
+        correct_comments: 'Well done',
+        incorrect_comments_html: '<p>See 1.02 Reading</p>',
+        answers: [
+          { id: 1, text: 'Robin', weight: 100, comments_html: '<p>Yes, a robin.</p>' },
+          { id: 2, text: 'Bat', weight: 0, comments: '' },
+        ],
+      },
+      1,
+      false,
+    )
+    const out = text(lines)
+    expect(out).toEqual([
+      'Points: 1',
+      '1) Which bird?',
+      '*a) Robin',
+      'Feedback for answer a: Yes, a robin.',
+      'b) Bat',
+      'General feedback: Birds have feathers.',
+      'Correct answer feedback: Well done',
+      'Incorrect answer feedback: See 1.02 Reading',
+    ])
+    const general = lines.find((l) => l.includes('General feedback:'))!
+    expect(general).toMatch(/<span style="font-weight:bold;color:#ff0000;">General feedback:<\/span> Birds/)
+  })
+
+  it('adds no feedback lines when Canvas holds none', () => {
+    const out = text(
+      formatQuestion({ id: 1, question_type: 'essay_question', question_text: 'Q', points_possible: 2 }, 1, false),
+    )
+    expect(out.some((l) => /feedback/i.test(l))).toBe(false)
+  })
+
   it('marks every accepted answer to a fill-in-the-blank question as correct, as Canvas does', () => {
     const out = text(
       formatQuestion(

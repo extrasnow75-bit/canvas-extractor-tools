@@ -24,7 +24,7 @@ import {
   normalizeCanvasImages,
   undecorate,
 } from './blueprintFormat'
-import { LOOKAHEAD, MAX_SCANNED_BODY_BYTES, classifyTemplate } from './styledHtml'
+import { LOOKAHEAD, MAX_SCANNED_BODY_BYTES, classifyTemplate, findClose } from './styledHtml'
 import { replaceEmbeddedMedia, embedLink, brokenEmbedName, type EmbedParts } from './embeddedMedia'
 import { highlightBrokenLinks, unlinkBareEmails } from './brokenLinks'
 
@@ -270,22 +270,6 @@ export function unlinkCanvasLinks(html: string, baseUrl?: string): string {
   })
 }
 
-/** Index just past the close tag that matches an element whose open tag ends at `from`. */
-function findClose(html: string, from: number, tag: string): { innerEnd: number; end: number } | null {
-  const re = new RegExp(`<(/?)${tag}\\b(?:[^>"']|"[^"]*"|'[^']*')*>`, 'gi')
-  re.lastIndex = from
-  let depth = 1
-  let m: RegExpExecArray | null
-  while ((m = re.exec(html))) {
-    if (m[1]) {
-      depth--
-      if (depth === 0) return { innerEnd: m.index, end: m.index + m[0].length }
-    } else if (!/\/>$/.test(m[0])) {
-      depth++
-    }
-  }
-  return null
-}
 
 /** The grey of the website name under a card's title: 9.8 to 1 on the card's background. */
 const CARD_GREY = '#3C4043'

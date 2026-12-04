@@ -102,6 +102,8 @@ export function mapAssignment(a: CanvasAssignmentFull, groups: GroupNameLookup):
   const out = mapAssignmentFields(a, groups)
 
   out.set('Rubric', a.rubric_settings?.id != null ? 'Yes' : 'No')
+  // No rubric: the Link to Rubric cell is left empty rather than offering the rubric template.
+  if (a.rubric_settings?.id == null) out.set('link_to_rubric', '')
 
   const subType = submissionTypeLabel(a.submission_types)
   if (subType) out.set('Submission Type', subType)
@@ -185,6 +187,8 @@ export function mapDiscussion(d: CanvasDiscussionFull, groups: GroupNameLookup):
     out.set('Points Possible', a.points_possible != null ? String(a.points_possible) : 'xx')
     out.set('Use Rubric for Grading', a.rubric_settings?.id != null)
     out.set('Rubric', a.rubric_settings?.id != null ? 'Yes' : 'No')
+  // No rubric: the Link to Rubric cell is left empty rather than offering the rubric template.
+  if (a.rubric_settings?.id == null) out.set('link_to_rubric', '')
     for (const [label, value] of mapAssignmentFields(a, groups)) {
       // Assignment Group / Display Grade as / Reviews Per User below belong to the graded
       // discussion's own assignment, same labels as the standalone Assignment tab.
@@ -285,6 +289,9 @@ export interface CanvasCourseSettings {
   allow_student_organized_groups?: boolean | null
   hide_final_grades?: boolean | null
   hide_distribution_graphs?: boolean | null
+  /** Canvas keeps these two here; the course record often leaves them out. */
+  show_announcements_on_home_page?: boolean | null
+  home_page_announcement_limit?: number | null
 }
 
 export function mapCourseSettings(
@@ -293,9 +300,12 @@ export function mapCourseSettings(
 ): Map<string, CellValue> {
   const out = new Map<string, CellValue>()
   out.set('grading_scheme_enabled', course.grading_standard_enabled === true)
-  out.set('show_announcements', course.show_announcements_on_home_page === true)
-  if (course.home_page_announcement_limit != null) {
-    out.set('announcement_limit', String(course.home_page_announcement_limit))
+  // The settings record is where Canvas keeps these; the course record is the fallback.
+  const showAnnouncements = settings.show_announcements_on_home_page ?? course.show_announcements_on_home_page
+  out.set('show_announcements', showAnnouncements === true)
+  const announcementLimit = settings.home_page_announcement_limit ?? course.home_page_announcement_limit
+  if (announcementLimit != null) {
+    out.set('announcement_limit', String(announcementLimit))
   }
   out.set('group_weighting_enabled', course.apply_assignment_group_weights === true)
 

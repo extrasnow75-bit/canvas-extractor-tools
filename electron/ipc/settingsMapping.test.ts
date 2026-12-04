@@ -86,6 +86,15 @@ describe('mapAssignment', () => {
     assertKeysExist(ASSIGNMENT_TEMPLATE, mapAssignment(assignment, groups))
   })
 
+  it('leaves Link to Rubric empty when there is no rubric, and the template link when there is one', () => {
+    const none = mapAssignment(assignment, groups)
+    expect(none.get('Rubric')).toBe('No')
+    expect(none.get('link_to_rubric')).toBe('')
+    const withRubric = mapAssignment({ ...assignment, rubric_settings: { id: 4 } }, groups)
+    expect(withRubric.get('Rubric')).toBe('Yes')
+    expect(withRubric.has('link_to_rubric')).toBe(false)
+  })
+
   it('maps points, group name, grading type and submission type', () => {
     const v = mapAssignment(assignment, groups)
     expect(v.get('Points')).toBe('50')
@@ -244,5 +253,20 @@ describe('mapCourseSettings', () => {
     expect(v.get('group_weighting_enabled')).toBe(true)
     expect(v.get('student_organized_groups')).toBe(false)
     expect(v.get('hide_final_grades')).toBe(true)
+  })
+
+  it('reads the home page announcements from the settings endpoint first', () => {
+    const v = mapCourseSettings(
+      {},
+      { show_announcements_on_home_page: true, home_page_announcement_limit: 3 },
+    )
+    expect(v.get('show_announcements')).toBe(true)
+    expect(v.get('announcement_limit')).toBe('3')
+    const both = mapCourseSettings(
+      { show_announcements_on_home_page: false, home_page_announcement_limit: 5 },
+      { show_announcements_on_home_page: true, home_page_announcement_limit: 2 },
+    )
+    expect(both.get('show_announcements')).toBe(true)
+    expect(both.get('announcement_limit')).toBe('2')
   })
 })
