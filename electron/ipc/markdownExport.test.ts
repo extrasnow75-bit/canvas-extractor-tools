@@ -304,7 +304,7 @@ describe('handleMarkdownExport', () => {
     const { event } = fakeEvent()
     await expect(
       handleMarkdownExport(event, { courseUrl: COURSE_URL, token: TOKEN, folderPath: parent }),
-    ).rejects.toThrow(/not chosen in the folder picker/)
+    ).rejects.toThrow(/only save in a folder you chose/)
     expect(readdirSync(parent)).toEqual([])
     expect(calls).toHaveLength(0)
   })
@@ -314,7 +314,7 @@ describe('handleMarkdownExport', () => {
     const { event } = fakeEvent()
     await expect(
       handleMarkdownExport(event, { courseUrl: COURSE_URL, token: TOKEN, folderPath: parent }),
-    ).rejects.toThrow(/not chosen in the folder picker/)
+    ).rejects.toThrow(/only save in a folder you chose/)
   })
 
   it('rejects an unrecognised course URL before touching Canvas or the disk', async () => {

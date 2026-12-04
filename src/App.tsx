@@ -21,6 +21,8 @@ export default function App() {
   const [canvasToken, setCanvasToken] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [helpOpen, setHelpOpen] = useState(false)
+  /** The Help section to open with the drawer, when something asked for one. */
+  const [helpSection, setHelpSection] = useState<string | null>(null)
   const helpButtonRef = useRef<HTMLButtonElement>(null)
 
   /**
@@ -185,22 +187,25 @@ export default function App() {
             skipped entirely by landmark navigation. */}
         <nav
           aria-label="App controls"
-          className="flex items-center justify-between gap-4 px-4 min-h-11 py-1.5 bg-white border-b border-gray-200 flex-shrink-0"
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 min-h-11 py-1.5 bg-white border-b border-gray-200 flex-shrink-0"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          <span className="text-xs text-gray-600">
+          <span className="text-xs text-gray-600 min-w-0 flex-1 basis-56">
             Extract Canvas courses as Google Docs, Sheets, markdown files, or a course export file (.imscc)
           </span>
-          <div className="flex items-center gap-3 flex-shrink-0">
+          <div className="flex flex-wrap items-center gap-3">
             <ZoomControl />
             {/* border-gray-500, matching ZoomControl beside it: the border is what marks this
                 out as a control, and 1.4.11 wants 3:1 for that. gray-200 measured 1.24:1. */}
             <button
               ref={helpButtonRef}
-              onClick={() => setHelpOpen(true)}
+              onClick={() => {
+                setHelpSection(null)
+                setHelpOpen(true)
+              }}
               className="flex items-center gap-1.5 text-xs font-bold text-gray-600 border border-gray-500 rounded-lg px-3 py-1.5 hover:bg-gray-50 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
             >
-              <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" /> Help Center &amp; More
+              <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" /> Help
             </button>
           </div>
         </nav>
@@ -212,6 +217,8 @@ export default function App() {
           {update && !updateDismissed ? `Version ${update.version} is available.` : ''}
         </div>
 
+        {/* A labelled region, so the update notice and a sign-in problem sit in a landmark too. */}
+        <section aria-label="Notices">
         {update && !updateDismissed && (
           <UpdateBanner
             version={update.version}
@@ -238,6 +245,7 @@ export default function App() {
             </div>
           )}
         </div>
+        </section>
 
         {/* Main content */}
         {/* relative: hidden text for screen readers is positioned absolutely, and without a positioned
@@ -258,7 +266,10 @@ export default function App() {
               googleError={googleError}
               skippedGoogle={skippedGoogle}
               onSkipGoogle={() => setSkippedGoogle(true)}
-              onOpenHelp={() => setHelpOpen(true)}
+              onOpenHelp={() => {
+                setHelpSection('canvas-setup')
+                setHelpOpen(true)
+              }}
             />
           </div>
 
@@ -282,6 +293,7 @@ export default function App() {
         onClose={closeHelp}
         returnFocusTo={helpButtonRef}
         appVersion={appVersion}
+        openSection={helpSection}
       />
     </div>
   )

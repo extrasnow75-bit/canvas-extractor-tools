@@ -165,7 +165,7 @@ export function ImsccTile({ label, description, icon, tileBg, courseUrl, courseC
           <p className="text-xs text-gray-600 mt-0.5">{description}</p>
         </div>
         <span className="text-[10px] font-black tracking-wide px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 flex-shrink-0">
-          IMSCC FILE
+          CANVAS FILE
         </span>
       </div>
 

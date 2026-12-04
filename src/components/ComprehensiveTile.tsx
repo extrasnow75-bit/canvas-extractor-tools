@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Check, CheckCircle2, ChevronDown, ChevronRight, Circle, Download, ExternalLink, Loader2, MinusCircle, Square } from 'lucide-react'
-import { ErrorText } from './ErrorText'
+import { AlertCircle, Check, CheckCircle2, ChevronDown, ChevronRight, Circle, Download, ExternalLink, Loader2, MinusCircle, RotateCcw, Square } from 'lucide-react'
+import { ErrorDetails, ErrorText } from './ErrorText'
 import { ModuleSelectRow } from './ModuleSelectRow'
 import { LOOSE_GROUP } from './pickerGroups'
 import { withGroup } from './pickerSelection'
@@ -114,6 +114,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   const [focusNext, setFocusNext] = useState<string | null>(null)
 
   const [jobId, setJobId] = useState<string | null>(null)
+  const [stopping, setStopping] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [startedAt, setStartedAt] = useState<number | null>(null)
   const [elapsed, setElapsed] = useState(0)
@@ -138,6 +139,8 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   const reviewRef = useRef<HTMLDivElement>(null)
   const resultRef = useRef<HTMLDivElement>(null)
   const startRef = useRef<HTMLButtonElement>(null)
+  const stopRef = useRef<HTMLButtonElement>(null)
+  const prevPhase = useRef<Phase>('idle')
   const caretRef = useRef<HTMLButtonElement>(null)
   const advancedRef = useRef<HTMLHeadingElement>(null)
 
@@ -185,6 +188,12 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   }, [jobId])
 
   useEffect(() => {
+    const was = prevPhase.current
+    prevPhase.current = phase
+    const running = phase === 'planning' || phase === 'building'
+    // Start and Build disappear when a run begins, so focus goes to Stop rather than <body>.
+    if (running && was !== 'planning' && was !== 'building') stopRef.current?.focus()
+    if (!running) setStopping(false)
     if (phase === 'review') reviewRef.current?.focus()
     if (phase === 'success' || phase === 'error' || phase === 'cancelled') resultRef.current?.focus()
   }, [phase])
@@ -341,6 +350,8 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   }
 
   async function stop() {
+    if (stopping) return
+    setStopping(true)
     if (jobId) await window.api.canvas.cancelExport(jobId)
   }
 
@@ -385,7 +396,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
     mode === 'group' ? near.filter((n) => tabs.some((t) => t.id === n.tabId) || tabs.some((t) => t.itemKeys.includes(n.itemKey))) : []
 
   const announcement =
-    phase === 'planning'
+    stopping && busy
+      ? 'Stopping…'
+      : phase === 'planning'
       ? 'Reading the course settings…'
       : phase === 'building'
         ? `Making the ${fileCount} files…`
@@ -403,7 +416,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
   return (
     <section
       aria-labelledby="comprehensive-tile-heading"
-      className="bg-white border-2 border-[#0033a0] rounded-2xl p-4 shadow-sm transition"
+      className="bg-white border border-gray-200 rounded-2xl p-4 hover:border-gray-300 hover:shadow-sm transition"
     >
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}
@@ -418,7 +431,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             <h3 id="comprehensive-tile-heading" className="font-black text-[14.5px] text-gray-900">
               Linked extraction
             </h3>
-            <span className="text-[10px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#0033a0] text-white">PROTOTYPE</span>
+            <span className="text-[10px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#0033a0] text-white">BETA</span>
           </div>
           <p className="text-xs text-gray-600 mt-0.5">
             Content, settings tables, quizzes, and rubrics → up to four Google files, linked to each other
@@ -434,11 +447,16 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
           <div className="flex gap-2 mt-3.5">
             <div className="flex-1 rounded-xl bg-[#4f68a4] text-white font-black text-[13px] py-2.5 flex items-center justify-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              {phase === 'planning' ? 'Reading the course settings…' : 'Making the files…'}
+              {stopping ? 'Stopping…' : phase === 'planning' ? 'Reading the course settings…' : 'Making the files…'}
             </div>
+            {/* aria-disabled, not disabled: focus sits here, and a truly disabled button would drop it. */}
             <button
+              ref={stopRef}
               onClick={() => void stop()}
-              className="flex-shrink-0 px-4 rounded-xl border-2 border-red-500 text-red-600 hover:bg-red-50 font-black text-[13px] transition flex items-center gap-1.5"
+              aria-disabled={stopping}
+              className={`flex-shrink-0 px-4 rounded-xl border-2 font-black text-[13px] transition flex items-center gap-1.5 ${
+                stopping ? 'border-gray-400 text-gray-600 cursor-not-allowed' : 'border-red-500 text-red-600 hover:bg-red-50'
+              }`}
             >
               <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
               Stop
@@ -478,13 +496,13 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                 return (
                   <li key={step.title} className="flex items-start gap-2.5">
                     {skipped ? (
-                      <MinusCircle className="w-[18px] h-[18px] text-gray-400 flex-shrink-0 mt-px" aria-hidden="true" />
+                      <MinusCircle className="w-[18px] h-[18px] text-gray-500 flex-shrink-0 mt-px" aria-hidden="true" />
                     ) : done ? (
                       <CheckCircle2 className="w-[18px] h-[18px] text-green-600 flex-shrink-0 mt-px" aria-hidden="true" />
                     ) : current ? (
                       <Loader2 className="w-[18px] h-[18px] text-[#0033a0] animate-spin flex-shrink-0 mt-px" aria-hidden="true" />
                     ) : (
-                      <Circle className="w-[18px] h-[18px] text-gray-400 flex-shrink-0 mt-px" aria-hidden="true" />
+                      <Circle className="w-[18px] h-[18px] text-gray-500 flex-shrink-0 mt-px" aria-hidden="true" />
                     )}
                     <div>
                       <p className={`text-[13px] font-black ${done || current ? 'text-gray-900' : 'text-gray-600'}`}>
@@ -500,7 +518,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
           )}
         </>
       ) : phase === 'review' ? (
-        <div ref={reviewRef} tabIndex={-1} className="mt-3.5 focus:outline-none" aria-labelledby="comprehensive-review-heading">
+        <div ref={reviewRef} tabIndex={-1} className="mt-3.5 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]" aria-labelledby="comprehensive-review-heading">
           <h4 id="comprehensive-review-heading" className="text-[15px] font-black text-gray-900">
             Settings tabs{courseName ? ` for ${courseName}` : ''}
           </h4>
@@ -650,7 +668,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                     <span className="text-[10.5px] font-black uppercase tracking-wide text-gray-700 bg-gray-100 rounded-md px-1.5 py-0.5 flex-shrink-0">
                       {KIND_LABEL[t.kind] ?? t.kind}
                     </span>
-                    <span className="flex-1 min-w-0 truncate text-[13.5px] font-black text-gray-900">
+                    <span className="flex-1 min-w-0 break-words text-[13.5px] font-black text-gray-900">
                       {prefixFor(t.kind) && <span className="text-gray-600 font-bold">{prefixFor(t.kind)}</span>}
                       {t.name || 'Untitled'}
                     </span>
@@ -683,7 +701,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                               }}
                               aria-invalid={!!problem?.blocking}
                               aria-describedby={problem ? `${t.id}-problem` : undefined}
-                              className="flex-1 min-w-0 border-2 border-gray-500 rounded-lg px-2.5 py-1.5 text-[13px] font-normal focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-blue-200"
+                              className="flex-1 min-w-0 border-2 border-gray-500 rounded-lg px-2.5 py-1.5 text-[13px] font-normal focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-[#0033a0]"
                             />
                           </label>
                           {problem && (
@@ -796,6 +814,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
               Build {fileCount} linked Google files ({count(tabs.length, 'settings tab')})
             </button>
             <button
+              id="comprehensive-review-cancel"
               onClick={() => {
                 if (edited) {
                   setConfirmCancel(true)
@@ -808,7 +827,17 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             </button>
           </div>
           {confirmCancel && (
-            <div role="alertdialog" aria-labelledby="comprehensive-discard-text" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+            <div
+              role="group"
+              aria-labelledby="comprehensive-discard-text"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  setConfirmCancel(false)
+                  setFocusNext('comprehensive-review-cancel')
+                }
+              }}
+              className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
               <span id="comprehensive-discard-text" className="font-bold">Discard the renames and moves you made?</span>
               <button
                 id="comprehensive-discard"
@@ -818,7 +847,10 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                 Discard and cancel
               </button>
               <button
-                onClick={() => setConfirmCancel(false)}
+                onClick={() => {
+                  setConfirmCancel(false)
+                  setFocusNext('comprehensive-review-cancel')
+                }}
                 className="rounded-md border border-gray-500 bg-white px-2.5 py-1 font-bold text-gray-800 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
               >
                 Keep editing
@@ -866,7 +898,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
           </div>
           {nothingSelected && (
             <p id="comprehensive-nothing" className="text-xs text-gray-700 mt-2 text-center">
-              Nothing is selected. Tick at least one item in the list.
+              Select at least one item.
             </p>
           )}
 
@@ -897,6 +929,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             {itemsError && (
               <div className="text-xs text-red-700">
                 <ErrorText message={itemsError} />
+                <ErrorDetails message={itemsError} />
               </div>
             )}
             {items && (
@@ -920,7 +953,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                     onClick={() => setSelected(selected.size === items.length ? new Set() : new Set(items.map((i) => i.id)))}
                     className="text-xs font-bold text-blue-700 underline hover:text-blue-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
                   >
-                    {selected.size === items.length ? 'Deselect all' : 'Select all'}
+                    {selected.size === items.length ? 'Clear all' : 'Select all'}
                   </button>
                 </div>
                 <p id="comprehensive-refresh-note" className="text-[11px] text-gray-600 mb-1">
@@ -967,7 +1000,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
                             }
                             className="w-3.5 h-3.5 accent-[#0033a0]"
                           />
-                          <span className="truncate">{row.label}</span>
+                          <span className="min-w-0 break-words">{row.label}</span>
                         </label>
                       ))}
                     </div>
@@ -1010,10 +1043,11 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
           <div className="mt-2.5 flex items-start gap-2.5 p-3 bg-green-50 border border-green-200 rounded-xl text-[12.5px] text-green-800">
             <CheckCircle2 className="w-4 h-4 mt-0.5 flex-shrink-0 text-green-600" aria-hidden="true" />
             <div className="flex-1 min-w-0">
-              <p className="font-black">Linked extraction done</p>
+              <p className="font-black">Done</p>
               <p className="text-gray-700 mt-0.5 break-words">
                 <ErrorText message={message} />
               </p>
+              <ErrorDetails message={message} />
               {links && (
                 <ul className="mt-2.5 space-y-1.5">
                   {fileList(links).map((f) => (
@@ -1059,6 +1093,13 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
               <p className="text-gray-700 mt-0.5 break-words">
                 <ErrorText message={message} />
               </p>
+              <ErrorDetails message={message} />
+              <button
+                onClick={() => void start()}
+                className="mt-2 inline-flex items-center gap-1.5 text-xs font-black text-red-800 border border-red-300 rounded-lg px-2.5 py-1.5 hover:bg-red-100 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> Try again
+              </button>
             </div>
           </div>
         )}

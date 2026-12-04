@@ -21,7 +21,7 @@ export function rememberSavePath(path: string): void {
 /** Throws unless `path` came from the save dialog and has not already been written. */
 export function consumeSavePath(path: string): string {
   if (!issued.delete(path)) {
-    throw new Error('Refusing to write to a location that was not chosen in the save dialog.')
+    throw new Error('The app can only save where you chose in the save window, so nothing was saved. What to do: extract again and choose where to save.')
   }
   return path
 }
@@ -42,7 +42,7 @@ export function rememberSaveFolder(path: string): void {
 /** Throws unless `path` came from the folder picker and has not already been used. */
 export function consumeSaveFolder(path: string): string {
   if (!issuedFolders.delete(path)) {
-    throw new Error('Refusing to write to a location that was not chosen in the folder picker.')
+    throw new Error('The app can only save in a folder you chose, so nothing was saved. What to do: extract again and choose a folder.')
   }
   return path
 }

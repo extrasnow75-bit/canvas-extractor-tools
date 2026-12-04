@@ -1,4 +1,5 @@
 import type { IpcMainInvokeEvent } from 'electron'
+import { MSG_BAD_COURSE_URL } from './canvasMessages'
 import { mkdirSync, writeFileSync } from 'fs'
 import { dirname, join, resolve, sep } from 'path'
 import {
@@ -382,7 +383,7 @@ export function createExportFolder(parent: string, baseName: string): string {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
     }
   }
-  throw new Error('Could not find an unused folder name in the chosen location.')
+  throw new Error('The app couldn’t find a free folder name in the folder you chose. What to do: choose a different folder, or move older extractions out of this one.')
 }
 
 /** "respcare-560-markdown", from the course code if it has one, else the course name. */
@@ -399,7 +400,7 @@ export async function handleMarkdownExport(
     return {
       ok: false,
       message:
-        'That is not a recognised Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345',
+        MSG_BAD_COURSE_URL,
     }
   }
   const parent = consumeSaveFolder(args.folderPath)

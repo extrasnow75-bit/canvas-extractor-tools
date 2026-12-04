@@ -9,6 +9,8 @@ interface Props {
   returnFocusTo?: React.RefObject<HTMLElement>
   /** Shown at the foot of the drawer, so a user reporting a bug can say which build. */
   appVersion?: string
+  /** A section to open and move to when the drawer opens, such as "canvas-setup". */
+  openSection?: string | null
 }
 
 const FOCUSABLE =
@@ -48,13 +50,27 @@ const Section: React.FC<{
   id: string
   title: string
   defaultOpen?: boolean
+  /** Asked for by whoever opened the drawer: open it and move there. */
+  requested?: boolean
   children: React.ReactNode
-}> = ({ id, title, defaultOpen = false, children }) => {
+}> = ({ id, title, defaultOpen = false, requested = false, children }) => {
   const [open, setOpen] = useState(defaultOpen)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!requested) return
+    setOpen(true)
+    // After the drawer has put focus on its close button.
+    const t = setTimeout(() => {
+      buttonRef.current?.scrollIntoView({ block: 'start' })
+      buttonRef.current?.focus()
+    }, 50)
+    return () => clearTimeout(t)
+  }, [requested])
   return (
     <section className="border-b border-gray-100">
       <h3>
         <button
+          ref={buttonRef}
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
@@ -80,7 +96,7 @@ const Section: React.FC<{
   )
 }
 
-export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props) {
+export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion, openSection }: Props) {
   const panelRef = useRef<HTMLElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
 
@@ -206,83 +222,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
         </div>
 
         <div className="px-6 pb-6">
-          {/* Updates — first, so the question "am I on the current version?" is answerable
-              without reading past anything else. */}
-          <Section id="updates" title="Updates">
-            <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-2">
-              <p className="text-sm text-gray-600">
-                The app checks for a newer version each time it starts, and shows a bar at the
-                top of the window if one exists. Updates are never installed automatically — you
-                download and run them yourself.
-              </p>
-              {/* The automatic check can still come up empty — offline, a rate limit, GitHub
-                  itself down — and silence looks identical to being up to date. The button
-                  below is the way to ask directly; it reports a failed check as a failure
-                  rather than as good news. */}
-              <p className="text-sm text-gray-600">
-                You can also check at any time:
-              </p>
-              <div className="flex flex-col items-start gap-2 pt-1">
-                {/* aria-disabled, not disabled: Chromium blurs a focused element the moment
-                    it becomes disabled, so the click threw focus to <body> and the "Checking…"
-                    label was never announced to the user who pressed it. */}
-                <button
-                  onClick={runCheck}
-                  aria-disabled={checking}
-                  /* ring-offset-2: the ring matches the fill, so the white gap is what makes
-                     it visible as a ring at all. */
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0] focus-visible:ring-offset-2 ${
-                    checking
-                      ? 'bg-gray-200 text-gray-700 cursor-wait'
-                      : 'bg-[#0033a0] text-white hover:bg-[#002d8f]'
-                  }`}
-                >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  {checking ? 'Checking…' : 'Check for updates'}
-                </button>
-
-                <button
-                  onClick={() => void window.api.app.openReleases()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-500 bg-white px-3 py-1.5 text-sm font-bold text-gray-700 hover:bg-gray-100 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                  View all versions on GitHub
-                  <span className="sr-only">(opens in your browser)</span>
-                </button>
-              </div>
-
-              {/* Mounted always so the result is announced when it arrives, rather than the
-                  region appearing with its text already in place. */}
-              <div role="status" aria-live="polite" className={checkResult ? 'pt-1' : 'sr-only'}>
-                {/* The wait can run to several seconds; without this the user who pressed the
-                    button hears nothing until the result lands. */}
-                {checking && <p className="sr-only">Checking for updates…</p>}
-                {checkResult?.state === 'up-to-date' && (
-                  <p className="text-sm font-bold text-green-800">
-                    You're up to date — v{checkResult.current} is the latest version.
-                  </p>
-                )}
-                {checkResult?.state === 'update-available' && (
-                  <p className="text-sm font-bold text-blue-900">
-                    Version {checkResult.latest} is available. You're running v
-                    {checkResult.current} — use <span className="font-black">View all versions
-                    on GitHub</span> above to download it.
-                  </p>
-                )}
-                {checkResult?.state === 'check-failed' && (
-                  <p className="text-sm font-bold text-amber-900">
-                    Couldn't reach GitHub, so this could not be checked. You may be on the
-                    latest version or you may not — try again, or check the releases page.
-                  </p>
-                )}
-              </div>
-            </div>
-          </Section>
-
-          <Section id="canvas-setup" title="Canvas setup">
+          <Section id="canvas-setup" requested={isOpen && openSection === 'canvas-setup'} title="Getting started: Canvas setup">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-3">
               <h4 className="text-sm font-black text-gray-900">How to generate a Canvas access token</h4>
               <ol className="list-decimal list-inside space-y-1 text-sm text-gray-600">
@@ -320,7 +260,25 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             </div>
           </Section>
 
-          <Section id="without-google" title="How to use this app without Google sign-in">
+          <Section id="what-each-tool-does" title="What each tool does">
+            <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl">
+              <ul className="space-y-2 text-sm text-gray-600">
+                <li><span className="font-bold text-gray-900">Course content extraction:</span> modules, pages, assignments and discussions as a Google Doc in the Template Blueprint 5.0 format, with its build notes.</li>
+                <li><span className="font-bold text-gray-900">Clean content extraction:</span> the same content as a plain, readable Google Doc, without the build notes.</li>
+                <li><span className="font-bold text-gray-900">Quiz extraction:</span> Classic and New Quiz questions, answers and feedback, laid out as the Template Quiz shows.</li>
+                <li><span className="font-bold text-gray-900">Rubric extraction:</span> every rubric, with its criteria and rating levels, as tables in a Google Doc.</li>
+                <li><span className="font-bold text-gray-900">Settings tables extraction:</span> each assignment’s, discussion’s and quiz’s settings in a Google Sheet, one tab each.</li>
+                <li><span className="font-bold text-gray-900">Course export (.imscc):</span> the whole course as one file you can import into another Canvas course.</li>
+                <li><span className="font-bold text-gray-900">Markdown extraction:</span> the course as a folder of text files on your computer.</li>
+                <li><span className="font-bold text-gray-900">Linked extraction (beta):</span> the content, settings, quiz and rubric files in one run, linked to each other.</li>
+              </ul>
+              <p className="text-sm text-gray-600 mt-3">
+                Each tool only reads from Canvas. None of them changes your course.
+              </p>
+            </div>
+          </Section>
+
+          <Section id="without-google" requested={isOpen && openSection === 'without-google'} title="How to use this app without Google sign-in">
             <p className="text-sm text-gray-600 mb-3">
               Google sign-in only decides whether an extraction lands in your Drive automatically.
               Everything the app extracts works without it — you save the file yourself and
@@ -330,7 +288,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-2">
               <h4 className="text-sm font-black text-gray-900">1. Save the extraction to your computer</h4>
               <ol className="list-decimal list-inside space-y-1 text-sm text-gray-600">
-                <li>Paste your course URL and pick your extraction as usual.</li>
+                <li>Choose your course (or paste its address) and pick your extraction as usual.</li>
                 <li>
                   Instead of the blue <span className="font-bold">Extract all to a Google Doc</span>{' '}
                   button, click <span className="font-bold">or save a local copy (.html)</span> just
@@ -409,7 +367,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
               </ul>
               <p className="text-sm text-gray-600">
                 Every settings tables Sheet, in Google or as an .xlsx file, ends with four grey tabs: blank templates for
-                an assignment, a discussion, a classic quiz and a New Quiz, with every setting at its starting value.
+                an assignment, a discussion, a Classic Quiz and a New Quiz, with every setting at its starting value.
                 Copy one when you need a table for an item that is not in Canvas yet.
               </p>
             </div>
@@ -429,65 +387,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             </div>
           </Section>
 
-          <Section id="comprehensive" title="Linked extraction (prototype)">
-            <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-2">
-              <p className="text-sm text-gray-600">
-                Makes four Google files in one run, linked to each other: the quiz questions document, the rubrics
-                document, the settings tables Sheet, and the course content document. In the content document, each item’s
-                settings link names its tab, such as “Module 1 Quiz Settings Tab”, and opens it. On the settings tabs, the Quiz Questions row links to the quiz’s
-                heading in the questions document, and the Link to Rubric row links to the rubric’s heading in the rubrics
-                document. Tab names leave out activity numbers, which change while a course is built: an item in a numbered
-                module is named for the module and its type (“Module 1 Quiz”, with A, B and so on when a module has more than
-                one), and any other item keeps its title. Each settings tab’s name starts with its type’s letters (A for assignment, D for discussion, CQ
-                for classic quiz, NQ for New Quiz), and the tabs are coloured by type too: course settings black, assignments
-                red, discussions blue and quizzes yellow. The Extraction Info tab repeats the key. The last four tabs, in grey,
-                are blank templates for an assignment, a discussion, a classic quiz and a New Quiz.
-              </p>
-              <p className="text-sm text-gray-600">
-                Use the arrow beside the start button (<span className="font-bold">Choose specific items</span>) to choose
-                specific pages, assignments, discussions and quizzes. Only the settings tables, quizzes and rubrics that
-                belong to them are made. Each file says at the top how much of the course it holds: “whole course”, or which
-                items and how many of the course’s total. Published content that isn’t in a module is listed last; it isn’t
-                part of the whole course, but you can tick it to add it.
-              </p>
-              <p className="text-sm text-gray-600">
-                Before anything is made, you choose how to arrange the settings tabs.{' '}
-                <span className="font-bold">Group matching settings</span> puts items whose dropdowns and tick boxes all
-                match on one tab. Typed values such as Points, Assignment Group or number of attempts may differ; those rows
-                list each item’s value.{' '}
-                <span className="font-bold">One tab per item</span> gives every assignment, discussion and quiz its own
-                tab. Under Advanced you can rename tabs, move items between them, and decide on near matches.
-              </p>
-              <p className="text-sm text-gray-600">
-                This is a prototype for trying out with QA and Build. It needs Google sign-in and has no local-copy option.
-              </p>
-            </div>
-          </Section>
-
-          <Section id="folder-and-course-file" title="Markdown file course extraction and full course export">
-            <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-3">
-              <div>
-                <h4 className="text-sm font-black text-gray-900 mb-1">Markdown file course extraction</h4>
-                <p className="text-sm text-gray-600">
-                  Writes a new folder of text files on your computer: pages, assignments, discussions,
-                  classic quizzes, the syllabus, the modules (in <span className="font-bold">canvas.toml</span>)
-                  and the files and images the content uses. It only reads from Canvas. Open{' '}
-                  <span className="font-bold">export-report.md</span> in the folder to see what was written and
-                  what could not be carried over. You can choose which modules to export.
-                </p>
-              </div>
-              <div>
-                <h4 className="text-sm font-black text-gray-900 mb-1">Full course export (.imscc)</h4>
-                <p className="text-sm text-gray-600">
-                  Asks Canvas to build its own export of the whole course and saves it as one file you can
-                  import into another Canvas course. This adds an entry to the course's export history in
-                  Canvas and changes nothing else. Neither of these two needs Google sign-in.
-                </p>
-              </div>
-            </div>
-          </Section>
-
-          <Section id="quiz-extraction" title="Quiz extraction">
+          <Section id="quiz-extraction" requested={isOpen && openSection === 'quiz-extraction'} title="Quiz extraction">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-3">
               <div>
                 <h4 className="text-sm font-black text-gray-900 mb-2">Question format</h4>
@@ -541,21 +441,62 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             </div>
           </Section>
 
-          {/* The KB article is documentation for the app itself, not a formatting standard
-              for course content, so it gets its own section rather than sitting among the
-              extraction references. */}
-          <Section id="kb-article" title="KB article">
-            <div className="space-y-3">
-              {/* Confluence shortlink, not the long /wiki/spaces/…/pages/… form. Both resolve
-                  to the same page, and the short one survives the page being renamed or moved
-                  between spaces — the long form embeds the title and the space key. */}
-              <ResourceLink
-                label="Canvas Extractor Tools KB Article"
-                href="https://boisestateecampus.atlassian.net/wiki/x/BIDV0"
-              />
-              <p className="text-xs text-gray-600 px-1">
-                Opens in Confluence. Sign in with your Boise State account if prompted.
+          <Section id="comprehensive" requested={isOpen && openSection === 'comprehensive'} title="Linked extraction (beta)">
+            <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-2">
+              <p className="text-sm text-gray-600">
+                Makes four Google files in one run, linked to each other: the quiz questions document, the rubrics
+                document, the settings tables Sheet, and the course content document. In the content document, each item’s
+                settings link names its tab, such as “Module 1 Quiz Settings Tab”, and opens it. On the settings tabs, the Quiz Questions row links to the quiz’s
+                heading in the questions document, and the Link to Rubric row links to the rubric’s heading in the rubrics
+                document. Tab names leave out activity numbers, which change while a course is built: an item in a numbered
+                module is named for the module and its type (“Module 1 Quiz”, with A, B and so on when a module has more than
+                one), and any other item keeps its title. Each settings tab’s name starts with its type’s letters (A for assignment, D for discussion, CQ
+                for Classic Quiz, NQ for New Quiz), and the tabs are coloured by type too: course settings black, assignments
+                red, discussions blue and quizzes yellow. The Extraction Info tab repeats the key. The last four tabs, in grey,
+                are blank templates for an assignment, a discussion, a Classic Quiz and a New Quiz.
               </p>
+              <p className="text-sm text-gray-600">
+                Use the arrow beside the start button (<span className="font-bold">Choose specific items</span>) to choose
+                specific pages, assignments, discussions and quizzes. Only the settings tables, quizzes and rubrics that
+                belong to them are made. Each file says at the top how much of the course it holds: “whole course”, or which
+                items and how many of the course’s total. Published content that isn’t in a module is listed last; it isn’t
+                part of the whole course, but you can tick it to add it.
+              </p>
+              <p className="text-sm text-gray-600">
+                Before anything is made, you choose how to arrange the settings tabs.{' '}
+                <span className="font-bold">Group matching settings</span> puts items whose dropdowns and tick boxes all
+                match on one tab. Typed values such as Points, Assignment Group or number of attempts may differ; those rows
+                list each item’s value.{' '}
+                <span className="font-bold">One tab per item</span> gives every assignment, discussion and quiz its own
+                tab. Under Advanced you can rename tabs, move items between them, and decide on near matches.
+              </p>
+              <p className="text-sm text-gray-600">
+                Still being tested, so tell us what works and what doesn’t (see the last section). It needs Google sign-in
+                and has no save-to-computer option.
+              </p>
+            </div>
+          </Section>
+
+          <Section id="folder-and-course-file" requested={isOpen && openSection === 'folder-and-course-file'} title="Markdown extraction and Course export">
+            <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-3">
+              <div>
+                <h4 className="text-sm font-black text-gray-900 mb-1">Markdown extraction</h4>
+                <p className="text-sm text-gray-600">
+                  Writes a new folder of text files on your computer: pages, assignments, discussions,
+                  Classic Quizzes, the syllabus, the modules (in <span className="font-bold">canvas.toml</span>)
+                  and the files and images the content uses. It only reads from Canvas. Open{' '}
+                  <span className="font-bold">export-report.md</span> in the folder to see what was written and
+                  what could not be carried over. You can choose which modules to export.
+                </p>
+              </div>
+              <div>
+                <h4 className="text-sm font-black text-gray-900 mb-1">Course export (.imscc)</h4>
+                <p className="text-sm text-gray-600">
+                  Asks Canvas to build its own export of the whole course and saves it as one file you can
+                  import into another Canvas course. This adds an entry to the course's export history in
+                  Canvas and changes nothing else. Neither of these two needs Google sign-in.
+                </p>
+              </div>
             </div>
           </Section>
 
@@ -563,7 +504,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
               model training to anyone primed for it, which is the opposite of what that
               section says. These are style and formatting references. */}
           {/* Plain "&" — this is a string prop, not JSX text, so an entity would render raw. */}
-          <Section id="resources-references" title="Style & formatting references">
+          <Section id="resources-references" requested={isOpen && openSection === 'resources-references'} title="Style & formatting references">
             <h4 className="text-sm font-black text-gray-900 mb-2">Content Extraction</h4>
             <div className="space-y-3">
               <ResourceLink
@@ -597,7 +538,25 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             </div>
           </Section>
 
-          <Section id="ai-use" title="Google Gemini & AI use">
+          {/* The KB article is documentation for the app itself, not a formatting standard
+              for course content, so it gets its own section rather than sitting among the
+              extraction references. */}
+          <Section id="kb-article" requested={isOpen && openSection === 'kb-article'} title="KB article">
+            <div className="space-y-3">
+              {/* Confluence shortlink, not the long /wiki/spaces/…/pages/… form. Both resolve
+                  to the same page, and the short one survives the page being renamed or moved
+                  between spaces — the long form embeds the title and the space key. */}
+              <ResourceLink
+                label="Canvas Extractor Tools KB Article"
+                href="https://boisestateecampus.atlassian.net/wiki/x/BIDV0"
+              />
+              <p className="text-xs text-gray-600 px-1">
+                Opens in Confluence. Sign in with your Boise State account if prompted.
+              </p>
+            </div>
+          </Section>
+
+          <Section id="ai-use" requested={isOpen && openSection === 'ai-use'} title="Google Gemini & AI use">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-2">
               <p className="text-sm font-black text-gray-900">This app does not use AI.</p>
               <p className="text-sm text-gray-600">
@@ -614,7 +573,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             </div>
           </Section>
 
-          <Section id="why-desktop" title="Why a desktop app?">
+          <Section id="why-desktop" requested={isOpen && openSection === 'why-desktop'} title="Why a desktop app?">
             {/* Deliberately does not argue that "browsers have vulnerabilities": this app is
                 Electron, i.e. Chromium, so that claim invites an obvious retort. The honest
                 distinction is what else shares a browser profile with the token. */}
@@ -645,7 +604,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             </div>
           </Section>
 
-          <Section id="security" title="Security & privacy">
+          <Section id="security" requested={isOpen && openSection === 'security'} title="Security & privacy">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl">
               <h4 className="text-sm font-black text-gray-900 flex items-center gap-2 mb-2">
                 <ShieldCheck className="w-4 h-4 text-gray-600 shrink-0" aria-hidden="true" />
@@ -673,7 +632,83 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             </div>
           </Section>
 
-          <Section id="suggestions" title="Find bugs? Have improvement requests?">
+          {/* Updates — near the end: people open Help to get something done first. The update
+              bar at the top of the window already says when a new version exists. */}
+          <Section id="updates" requested={isOpen && openSection === 'updates'} title="Updates">
+            <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-2">
+              <p className="text-sm text-gray-600">
+                The app checks for a newer version each time it starts, and shows a bar at the
+                top of the window if one exists. Updates are never installed automatically — you
+                download and run them yourself.
+              </p>
+              {/* The automatic check can still come up empty — offline, a rate limit, GitHub
+                  itself down — and silence looks identical to being up to date. The button
+                  below is the way to ask directly; it reports a failed check as a failure
+                  rather than as good news. */}
+              <p className="text-sm text-gray-600">
+                You can also check at any time:
+              </p>
+              <div className="flex flex-col items-start gap-2 pt-1">
+                {/* aria-disabled, not disabled: Chromium blurs a focused element the moment
+                    it becomes disabled, so the click threw focus to <body> and the "Checking…"
+                    label was never announced to the user who pressed it. */}
+                <button
+                  onClick={runCheck}
+                  aria-disabled={checking}
+                  /* ring-offset-2: the ring matches the fill, so the white gap is what makes
+                     it visible as a ring at all. */
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0] focus-visible:ring-offset-2 ${
+                    checking
+                      ? 'bg-gray-200 text-gray-700 cursor-wait'
+                      : 'bg-[#0033a0] text-white hover:bg-[#002d8f]'
+                  }`}
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  {checking ? 'Checking…' : 'Check for updates'}
+                </button>
+
+                <button
+                  onClick={() => void window.api.app.openReleases()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-500 bg-white px-3 py-1.5 text-sm font-bold text-gray-700 hover:bg-gray-100 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  View all versions on GitHub
+                  <span className="sr-only">(opens in your browser)</span>
+                </button>
+              </div>
+
+              {/* Mounted always so the result is announced when it arrives, rather than the
+                  region appearing with its text already in place. */}
+              <div role="status" aria-live="polite" className={checkResult ? 'pt-1' : 'sr-only'}>
+                {/* The wait can run to several seconds; without this the user who pressed the
+                    button hears nothing until the result lands. */}
+                {checking && <p className="sr-only">Checking for updates…</p>}
+                {checkResult?.state === 'up-to-date' && (
+                  <p className="text-sm font-bold text-green-800">
+                    You're up to date — v{checkResult.current} is the latest version.
+                  </p>
+                )}
+                {checkResult?.state === 'update-available' && (
+                  <p className="text-sm font-bold text-blue-900">
+                    Version {checkResult.latest} is available. You're running v
+                    {checkResult.current} — use <span className="font-black">View all versions
+                    on GitHub</span> above to download it.
+                  </p>
+                )}
+                {checkResult?.state === 'check-failed' && (
+                  <p className="text-sm font-bold text-amber-900">
+                    Couldn't reach GitHub, so this could not be checked. You may be on the
+                    latest version or you may not — try again, or check the releases page.
+                  </p>
+                )}
+              </div>
+            </div>
+          </Section>
+
+          <Section id="suggestions" requested={isOpen && openSection === 'suggestions'} title="Find bugs? Have improvement requests?">
             <ResourceLink
               label="Canvas Extractor Tools: App Suggestions Document"
               href="https://docs.google.com/document/d/1-ib0yAB_88SBk2aWnOflGNH8OFe3LQefaHYJSKjea0E/edit?tab=t.0#heading=h.bz7nzkw7vn22"

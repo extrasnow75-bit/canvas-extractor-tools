@@ -155,14 +155,14 @@ const TOOLS = [
   {
     id: 'content' as const,
     label: 'Course content extraction',
-    description: 'Modules, pages, assignments, discussions → Blueprint-formatted HTML',
+    description: 'Modules, pages, assignments and discussions → a Google Doc in the Template Blueprint 5.0 format',
     icon: <CanvasIcon />,
     tileBg: '#EA4335',
   },
   {
     id: 'clean' as const,
-    label: 'Clean course document',
-    description: 'Course content without Blueprint markup → readable Google Doc',
+    label: 'Clean content extraction',
+    description: 'The same course content as a plain, readable Google Doc, without the Blueprint build notes',
     icon: <CleanIcon />,
     // A darker red than the content tile it is a variant of.
     tileBg: '#C5221F',
@@ -225,6 +225,9 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
   const showStartOver = anyFinished && !anyRunning
 
   const urlValid = COURSE_URL_RE.test(courseUrl.trim())
+  // Only once the person has typed: the box starts with the site's address filled in, which is
+  // not a mistake to point out.
+  const showUrlHint = courseUrl !== '' && courseUrl !== DEFAULT_COURSE_URL && !urlValid
 
   // Any previous result is stale the moment the URL changes — clear it so a name
   // from a different course can never linger next to a new URL.
@@ -342,13 +345,13 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
               if (e.key === 'Enter' && view.pressable) void validateCourse()
             }}
             placeholder="https://boisestatecanvas.instructure.com/courses/12345"
-            aria-invalid={!!nameError || !!(courseUrl && !urlValid)}
+            aria-invalid={!!nameError || showUrlHint}
             aria-describedby={
-              [courseUrl && !urlValid ? 'course-url-hint' : null, nameError ? 'course-url-error' : null]
+              [showUrlHint ? 'course-url-hint' : null, nameError ? 'course-url-error' : null]
                 .filter(Boolean)
                 .join(' ') || undefined
             }
-            className="flex-1 min-w-0 border-2 border-gray-500 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-blue-200 transition"
+            className="flex-1 min-w-0 border-2 border-gray-500 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-[#0033a0] transition"
           />
           {/* aria-disabled, not disabled: pressing this made it disabled while `validating`,
               which blurs it to <body> in Chromium — so the user lost their place for the whole
@@ -362,7 +365,7 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
             aria-disabled={!view.pressable}
             /* Condition matches the hint's own render condition exactly, so this never points
                at an element that is not there. */
-            aria-describedby={courseUrl && !urlValid ? 'course-url-hint' : undefined}
+            aria-describedby={showUrlHint ? 'course-url-hint' : undefined}
             className={`flex-shrink-0 px-4 rounded-xl border-2 font-black text-sm transition flex items-center gap-1.5 ${
               view.tone === 'done'
                 ? 'border-green-300 bg-green-50 text-green-800 cursor-default'
@@ -378,7 +381,7 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
         </div>
         {/* Guidance on the expected format, not a failure — the user has usually just not
             finished typing yet, so this stays neutral grey rather than error red. */}
-        {courseUrl && !urlValid && (
+        {showUrlHint && (
           <p id="course-url-hint" className="text-xs text-gray-600 mt-1.5">
             Enter the full course URL, e.g. https://boisestatecanvas.instructure.com/courses/12345
           </p>
@@ -439,21 +442,25 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
 
       <h2 className="text-[12px] text-gray-700 uppercase tracking-wide font-black px-1 pt-1">Extraction and export tools</h2>
       <p className="text-xs text-gray-600 -mt-2 px-1">
-        Most extractions become a Google Doc or Sheet in your Drive. The Markdown file course extraction and the Full course export are saved to your computer.
+        Most extractions become a Google Doc or Sheet in your Drive. The Markdown extraction and the Course export are saved to your computer.
       </p>
 
       <GoogleStatusLine state={googleCheck} who={googleWho} onSignIn={onOpenSetup} />
 
+      {/* Until there is a course address, every tool would only answer with an error, so they are
+          switched off, with this line saying why. Never while a run is going, so Stop stays usable. */}
+      {!urlValid && !anyRunning && (
+        <p id="tools-need-course" className="text-[13px] font-bold text-gray-700 px-1">
+          Choose a course above to use these tools.
+        </p>
+      )}
+      <fieldset
+        disabled={!urlValid && !anyRunning}
+        aria-describedby={!urlValid && !anyRunning ? 'tools-need-course' : undefined}
+        className="m-0 p-0 border-0 min-w-0 [&:disabled_button]:opacity-50 [&:disabled_button]:cursor-not-allowed"
+      >
+        <legend className="sr-only">Extraction and export tools</legend>
       <div className="space-y-3">
-        {/* Prototype: the content, settings and quiz extractions as three linked Google files. */}
-        <ComprehensiveTile
-          key={`comprehensive-${resetKey}`}
-          courseUrl={courseUrl.trim()}
-          token={token}
-          googleReady={googleReady}
-          onStatusChange={handleStatusChange}
-        />
-
         {TOOLS.map((t) => (
           <ToolTile
             key={`${t.id}-${resetKey}`}
@@ -474,8 +481,8 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
         {/* Saves one file to the computer. The only tool that writes to Canvas, and its card says so. */}
         <ImsccTile
           key={`imscc-${resetKey}`}
-          label="Full course export (.imscc)"
-          description="The whole course as a course file (cartridge) you can import into another Canvas course"
+          label="Course export (.imscc)"
+          description="The whole course as one file you can import into another Canvas course"
           icon={<Archive className="w-[22px] h-[22px]" aria-hidden="true" />}
           tileBg="#0F766E"
           courseUrl={courseUrl.trim()}
@@ -488,7 +495,7 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
         {/* Writes a folder of files on disk rather than a Google file, so it has its own tile. */}
         <MarkdownTile
           key={`markdown-${resetKey}`}
-          label="Markdown file course extraction"
+          label="Markdown extraction"
           description="Pages, assignments, discussions, quizzes, modules, syllabus and files → a folder of .md files"
           icon={<FolderDown className="w-[22px] h-[22px]" aria-hidden="true" />}
           tileBg="#6D4AB5"
@@ -497,6 +504,19 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
           onStatusChange={handleStatusChange}
         />
       </div>
+
+      <h2 className="text-[12px] text-gray-700 uppercase tracking-wide font-black px-1 pt-5 pb-3">Try it: Linked extraction (beta)</h2>
+      <div className="space-y-3">
+        {/* Still being tested: the content, settings, quiz and rubric extractions as linked Google files. */}
+        <ComprehensiveTile
+          key={`comprehensive-${resetKey}`}
+          courseUrl={courseUrl.trim()}
+          token={token}
+          googleReady={googleReady}
+          onStatusChange={handleStatusChange}
+        />
+      </div>
+      </fieldset>
     </div>
   )
 }

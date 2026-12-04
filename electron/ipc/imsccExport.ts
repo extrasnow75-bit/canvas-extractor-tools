@@ -1,4 +1,5 @@
 import type { IpcMainInvokeEvent } from 'electron'
+import { CanvasApiError, MSG_BAD_COURSE_URL, canvasUnreachableMessage, whatIsAsked } from './canvasMessages'
 import { createWriteStream, renameSync, rmSync } from 'fs'
 import { Readable } from 'stream'
 import { pipeline } from 'stream/promises'
@@ -72,8 +73,8 @@ async function canvasRequest(url: string, ref: CourseRef, init?: { method: 'POST
       },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
-  } catch {
-    throw new Error('Could not reach Canvas. Check your network and try again.')
+  } catch (err) {
+    throw new Error(canvasUnreachableMessage(err instanceof Error ? err.message : String(err)))
   }
   if (!res.ok) {
     const body = await res.text().catch(() => '')
@@ -83,7 +84,7 @@ async function canvasRequest(url: string, ref: CourseRef, init?: { method: 'POST
     } catch {
       /* not JSON: keep the raw text */
     }
-    throw new Error(`Canvas API error ${res.status}${detail ? `: ${detail}` : ''}`)
+    throw new CanvasApiError(res.status, detail, whatIsAsked(url))
   }
   return res.json()
 }
@@ -180,7 +181,7 @@ export async function handleImsccExport(
     return {
       ok: false,
       message:
-        'That is not a recognised Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345',
+        MSG_BAD_COURSE_URL,
     }
   }
   const savePath = consumeSavePath(args.savePath)

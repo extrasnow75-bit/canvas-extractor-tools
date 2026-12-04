@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('api', {
     /** Opens a folder an extraction created. Resolves false for any other path. */
     showExportedFolder: (folderPath: string): Promise<boolean> =>
       ipcRenderer.invoke('app:showExportedFolder', folderPath),
+    /** Shows a file this session saved in the computer's file manager. Resolves false for any other path. */
+    showSavedFile: (filePath: string): Promise<boolean> => ipcRenderer.invoke('app:showSavedFile', filePath),
     /** Fires when zoom changes by any route, including the keyboard shortcuts. */
     onZoomChanged: (callback: (level: number) => void): (() => void) => {
       const listener = (_e: unknown, level: number) => callback(level)

@@ -1,3 +1,4 @@
+import { MSG_BAD_COURSE_URL } from './canvasMessages'
 import { extractionStampText } from './cleanFormat'
 import { IpcMainInvokeEvent } from 'electron'
 import { writeFileSync } from 'fs'
@@ -609,9 +610,9 @@ export function quizDoneMessage(r: {
 export async function handleQuizExport(
   event: IpcMainInvokeEvent,
   args: QuizExportArgs,
-): Promise<{ ok: boolean; message: string; cancelled?: boolean }> {
+): Promise<{ ok: boolean; message: string; cancelled?: boolean; empty?: boolean }> {
   const parsed = parseCourseUrl(args.courseUrl)
-  if (!parsed) return { ok: false, message: 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345' }
+  if (!parsed) return { ok: false, message: MSG_BAD_COURSE_URL }
 
   const selectedIds = args.selectedIds ? new Set(args.selectedIds) : null
   const cancel = beginJob(args.jobId)
@@ -623,7 +624,7 @@ export async function handleQuizExport(
       cancel,
       makeProgressReporter(event, args.jobId),
     )
-    if (!result) return { ok: false, message: 'No quizzes found in this course.' }
+    if (!result) return { ok: false, empty: true, message: 'This course has no quizzes, so there was nothing to extract and no file was made.' }
 
     writeFileSync(consumeSavePath(args.savePath), withReadingLayout(result.html), 'utf-8')
     return { ok: true, message: quizDoneMessage(result) }

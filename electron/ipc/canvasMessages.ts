@@ -94,8 +94,30 @@ export function whatIsAsked(url: string): string | undefined {
   }
   if (/^\/courses\/\d+\/?$/.test(path)) return undefined // the course itself
   if (/^\/(courses|accounts|users\/self\/courses|accounts\/\d+\/courses)\/?$/.test(path)) return 'your list of courses'
+  if (/^\/api\/quiz\/v1\//.test(path) || /^\/courses\/\d+\/quizzes\/\d+\/items/.test(path)) return 'this course’s New Quizzes'
+  const area: Array<[RegExp, string]> = [
+    [/\/quizzes/, 'this course’s quizzes'],
+    [/\/rubrics/, 'this course’s rubrics'],
+    [/\/modules/, 'this course’s modules'],
+    [/\/pages|\/front_page/, 'this course’s pages'],
+    [/\/discussion_topics/, 'this course’s discussions'],
+    [/\/assignments|\/assignment_groups/, 'this course’s assignments'],
+    [/\/files|\/folders/, 'this course’s files'],
+  ]
+  for (const [re, label] of area) if (re.test(path)) return label
   return 'part of this course'
 }
+
+/** A course address the app cannot read. */
+export const MSG_BAD_COURSE_URL =
+  'The app doesn’t recognize that course address. ' +
+  'What to do: choose the course from the course list, or copy its address from your browser. ' +
+  'It should look like https://yourschool.instructure.com/courses/12345'
+
+/** A Canvas site address the app cannot read. */
+export const MSG_BAD_SITE =
+  'That isn’t a Canvas site address the app recognizes. ' +
+  'What to do: type your school’s Canvas address, for example yourschool.instructure.com'
 
 /** The request never got an answer. `cause` is the system's own description, kept for support. */
 export function canvasUnreachableMessage(cause = ''): string {

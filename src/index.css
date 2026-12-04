@@ -13,3 +13,16 @@ input, textarea {
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* For people who ask their system for less motion: no slides, fades or spinning. Busy states
+   still say so in words ("Extracting…"), so nothing is lost. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

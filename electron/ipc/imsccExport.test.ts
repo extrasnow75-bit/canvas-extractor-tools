@@ -78,7 +78,7 @@ describe('requestAndWait', () => {
 
   it('reports a refusal with Canvas’s own words', async () => {
     script = [json({ errors: [{ message: 'user not authorized' }] }, 401)]
-    await expect(requestAndWait(ref, null, null, fast)).rejects.toThrow('Canvas API error 401: user not authorized')
+    await expect(requestAndWait(ref, null, null, fast)).rejects.toThrow(/no longer accepts your saved access token.*What to do.*Details for support: Canvas replied with status 401: user not authorized/)
   })
 })
 

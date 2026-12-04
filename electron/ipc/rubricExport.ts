@@ -1,3 +1,4 @@
+import { MSG_BAD_COURSE_URL } from './canvasMessages'
 import { extractionStampText } from './cleanFormat'
 import { IpcMainInvokeEvent } from 'electron'
 import { writeFileSync } from 'fs'
@@ -403,9 +404,9 @@ export async function buildRubricsHtml(
 export async function handleRubricExport(
   event: IpcMainInvokeEvent,
   args: RubricExportArgs,
-): Promise<{ ok: boolean; message: string; cancelled?: boolean }> {
+): Promise<{ ok: boolean; message: string; cancelled?: boolean; empty?: boolean }> {
   const parsed = parseCourseUrl(args.courseUrl)
-  if (!parsed) return { ok: false, message: 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345' }
+  if (!parsed) return { ok: false, message: MSG_BAD_COURSE_URL }
 
   const selectedIds = args.selectedIds ? new Set(args.selectedIds) : null
   const cancel = beginJob(args.jobId)
@@ -417,7 +418,7 @@ export async function handleRubricExport(
       cancel,
       makeProgressReporter(event, args.jobId),
     )
-    if (!result) return { ok: false, message: 'No rubrics found in this course.' }
+    if (!result) return { ok: false, empty: true, message: 'This course has no rubrics, so there was nothing to extract and no file was made.' }
 
     writeFileSync(consumeSavePath(args.savePath), withReadingLayout(result.html, '80rem'), 'utf-8')
     return {

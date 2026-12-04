@@ -17,6 +17,8 @@ export interface ExportResult {
   message: string
   webViewLink?: string
   cancelled?: boolean
+  /** Nothing to extract (a course with no quizzes, say): not a failure. */
+  empty?: boolean
 }
 
 export interface GoogleStatus {
@@ -79,6 +81,7 @@ declare global {
         stepZoom(delta: number): Promise<number>
         resetZoom(): Promise<number>
         showExportedFolder(folderPath: string): Promise<boolean>
+        showSavedFile(filePath: string): Promise<boolean>
         onZoomChanged(callback: (level: number) => void): () => void
       }
       credentials: {

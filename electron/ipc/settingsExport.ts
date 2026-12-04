@@ -1,3 +1,4 @@
+import { MSG_BAD_COURSE_URL } from './canvasMessages'
 import { IpcMainInvokeEvent } from 'electron'
 import { writeFile } from 'fs/promises'
 import ExcelJS from 'exceljs'
@@ -561,14 +562,14 @@ export async function handleSettingsExport(
   args: SettingsExportArgs,
 ): Promise<{ ok: boolean; message: string; cancelled?: boolean }> {
   const parsed = parseCourseUrl(args.courseUrl)
-  if (!parsed) return { ok: false, message: 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345' }
+  if (!parsed) return { ok: false, message: MSG_BAD_COURSE_URL }
 
   const selectedIds = args.selectedIds ? new Set(args.selectedIds) : null
   const cancel = beginJob(args.jobId)
   const ref: CourseRef = { ...parsed, token: args.token, cancel }
   try {
     const data = await buildSettingsData(ref, selectedIds, cancel, makeProgressReporter(event, args.jobId))
-    if (data.tabs.length === 0) return { ok: false, message: 'No settings tables were selected.' }
+    if (data.tabs.length === 0) return { ok: false, message: 'No settings tables were chosen, so nothing was made. What to do: tick at least one item in the list, then extract again.' }
 
     const buffer = await buildSettingsWorkbook(withBlankTemplates(data))
     await writeFile(consumeSavePath(args.savePath), buffer)

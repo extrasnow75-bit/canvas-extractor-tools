@@ -1,4 +1,4 @@
-import { CanvasApiError } from './canvasMessages'
+import { CanvasApiError, MSG_BAD_COURSE_URL } from './canvasMessages'
 import { IpcMainInvokeEvent } from 'electron'
 import { writeFileSync } from 'fs'
 import { consumeSavePath } from './savePaths'
@@ -580,7 +580,7 @@ export async function handleCanvasExport(
   args: ExportContentArgs,
 ): Promise<{ ok: boolean; message: string; cancelled?: boolean }> {
   const parsed = parseCourseUrl(args.courseUrl)
-  if (!parsed) return { ok: false, message: 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345' }
+  if (!parsed) return { ok: false, message: MSG_BAD_COURSE_URL }
 
   const selectedIds = args.selectedIds ? new Set(args.selectedIds) : null
   const cancel = beginJob(args.jobId)

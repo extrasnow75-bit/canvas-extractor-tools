@@ -8,6 +8,9 @@ import {
   AlertCircle,
   ExternalLink,
   Square,
+  FolderOpen,
+  Info,
+  RotateCcw,
 } from 'lucide-react'
 import type { CleanOptions, PickerItem, Tool } from '../types'
 import { ErrorText, ErrorDetails, splitDetails } from './ErrorText'
@@ -39,7 +42,7 @@ interface Props {
   onStatusChange?(tool: Tool, status: Status): void
 }
 
-type Status = 'idle' | 'running' | 'success' | 'error' | 'cancelled'
+type Status = 'idle' | 'running' | 'success' | 'error' | 'cancelled' | 'empty'
 
 /** Module name → id fragment, so a group heading can be referenced by `aria-labelledby`. */
 function slugify(s: string): string {
@@ -88,7 +91,7 @@ const LOCAL_HANDLERS: Record<
     selectedIds?: string[]
     jobId?: string
     options?: CleanOptions
-  }) => Promise<{ ok: boolean; message: string; cancelled?: boolean }>
+  }) => Promise<{ ok: boolean; message: string; cancelled?: boolean; empty?: boolean }>
 > = {
   content: (args) => window.api.canvas.exportContent(args),
   clean: (args) => window.api.canvas.exportClean(args),
@@ -255,6 +258,8 @@ export function ToolTile({
   }
 
   async function runDriveExport(selectedIds?: string[]) {
+    retryRef.current = () => void runDriveExport(selectedIds)
+    setSavedPath(null)
     const id = crypto.randomUUID()
     setJobId(id)
     setStopping(false)
@@ -281,7 +286,7 @@ export function ToolTile({
       } else {
         // Cancelling used to drop straight back to 'idle', which reverted the UI with no
         // confirmation — indistinguishable from a crash, for everyone.
-        setStatus(result.cancelled ? 'cancelled' : 'error')
+        setStatus(result.cancelled ? 'cancelled' : result.empty ? 'empty' : 'error')
         setMessage(result.cancelled ? '' : result.message)
       }
     } catch (err) {
@@ -378,6 +383,8 @@ export function ToolTile({
       ...LOCAL_FILE_KIND[tool],
     })
     if (!savePath) return
+    retryRef.current = () => void runLocalSave(selectedIds)
+    setSavedPath(null)
 
     const id = crypto.randomUUID()
     setJobId(id)
@@ -401,8 +408,9 @@ export function ToolTile({
         setStatus('cancelled')
         setMessage('')
       } else {
-        setStatus(result.ok ? 'success' : 'error')
-        setMessage(result.ok ? 'Saved a local copy.' : result.message)
+        setStatus(result.ok ? 'success' : result.empty ? 'empty' : 'error')
+        setMessage(result.ok ? `Saved to ${savePath}` : result.message)
+        if (result.ok) setSavedPath(savePath)
       }
     } catch (err) {
       setStatus('error')
@@ -438,6 +446,8 @@ export function ToolTile({
         ? `${label} stopped. Nothing was saved.`
         : status === 'success'
           ? `${label} done. ${splitDetails(message).plain}`
+          : status === 'empty'
+            ? `${label}: nothing to extract. ${message}`
           : status === 'error'
             ? // Announced as plain text, so it needs the same tidying the visible copy gets.
               `${label} failed. ${splitDetails(message).plain}`
@@ -456,6 +466,9 @@ export function ToolTile({
    */
   const resultRef = useRef<HTMLDivElement>(null)
   const stopRef = useRef<HTMLButtonElement>(null)
+  /** The last run, so a failed one can be tried again with the same choices. */
+  const retryRef = useRef<(() => void) | null>(null)
+  const [savedPath, setSavedPath] = useState<string | null>(null)
   const prevStatus = useRef<Status>('idle')
   useEffect(() => {
     const was = prevStatus.current
@@ -610,7 +623,7 @@ export function ToolTile({
 
           {nothingSelected && (
             <p id={`${tool}-nothing-selected`} className="text-xs text-gray-700 mt-2 text-center">
-              Select at least one item below to extract.
+              Select at least one item.
             </p>
           )}
 
@@ -656,7 +669,7 @@ export function ToolTile({
           {/* Settings tables are one whole tab per item, so a full course turns into dozens of
               tabs and a correspondingly long run. Nudging people toward the picker up front is
               cheaper than letting them discover that after a five-minute extraction. */}
-          {tool === 'settings' && (
+          {tool === 'settings' && (!hasSelection || selected.size > 15) && (
             <p className="text-xs text-gray-600 mt-2">
               Each item becomes its own tab, so a whole course makes a large, slow spreadsheet.
               Use the arrow beside the button (<span className="font-bold">Choose specific items</span>)
@@ -685,12 +698,7 @@ export function ToolTile({
             >
               or save a local copy (.{LOCAL_FILE_KIND[tool].ext})
             </button>
-          ) : (
-            <p className="text-xs text-gray-700 mt-2 text-center">
-              You are not signed in to Google, so this saves a file on your computer. To save as a{' '}
-              {GOOGLE_KIND[tool].noun}, sign in under <em>Initial setup</em>.
-            </p>
-          )}
+          ) : null /* The Google status line above the tools already says files are saved to the computer. */}
 
           {localNoticeOpen && (
             /* role="dialog" rather than "group", and aria-describedby pointing at the body
@@ -846,7 +854,7 @@ export function ToolTile({
                 onClick={toggleAll}
                 className="text-xs font-bold text-blue-600 underline hover:text-blue-800 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
               >
-                Toggle all
+                {items && items.length > 0 && selected.size === items.length ? 'Clear all' : 'Select all'}
               </button>
             </div>
             <p id={`${tool}-refresh-note`} className="text-[11px] text-gray-600 mb-1">
@@ -897,7 +905,7 @@ export function ToolTile({
                         onChange={() => toggleOne(row.id)}
                         className="w-3.5 h-3.5 accent-[#0033a0]"
                       />
-                      <span className="truncate">{row.label}</span>
+                      <span className="min-w-0 break-words">{row.label}</span>
                     </label>
                   ))}
                 </div>
@@ -959,15 +967,23 @@ export function ToolTile({
           <CheckCircle2 className="w-4 h-4 mt-0.5 flex-shrink-0 text-green-600" aria-hidden="true" />
           <div className="flex-1">
             {/* `label` already ends in "extraction" ("Course content extraction"), so no extra noun. */}
-            <p className="font-black">{label} done</p>
-            <p className="text-gray-700 mt-0.5">{splitDetails(message).plain}</p>
+            <p className="font-black">Done</p>
+            <p className="text-gray-700 mt-0.5 break-words">{splitDetails(message).plain}</p>
             <ErrorDetails message={message} />
             {webViewLink && (
               <button
                 onClick={() => window.open(webViewLink, '_blank')}
                 className="mt-2 inline-flex items-center gap-1.5 text-xs font-black text-blue-700 border border-blue-200 rounded-lg px-2.5 py-1.5 hover:bg-blue-50 transition"
               >
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Open again
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> Open the {GOOGLE_KIND[tool].noun}
+              </button>
+            )}
+            {savedPath && (
+              <button
+                onClick={() => void window.api.app.showSavedFile(savedPath)}
+                className="mt-2 inline-flex items-center gap-1.5 text-xs font-black text-blue-700 border border-blue-200 rounded-lg px-2.5 py-1.5 hover:bg-blue-50 transition"
+              >
+                <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" /> Show in folder
               </button>
             )}
           </div>
@@ -986,6 +1002,24 @@ export function ToolTile({
               <ErrorText message={message} />
             </p>
             <ErrorDetails message={message} />
+            {retryRef.current && (
+              <button
+                onClick={() => retryRef.current?.()}
+                className="mt-2 inline-flex items-center gap-1.5 text-xs font-black text-red-800 border border-red-300 rounded-lg px-2.5 py-1.5 hover:bg-red-100 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> Try again
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {status === 'empty' && (
+        <div className="mt-2.5 flex items-start gap-2.5 p-3 bg-gray-50 border border-gray-200 rounded-xl text-[12.5px] text-gray-800">
+          <Info className="w-4 h-4 mt-0.5 flex-shrink-0 text-gray-600" aria-hidden="true" />
+          <div>
+            <p className="font-black">Nothing to extract</p>
+            <p className="text-gray-700 mt-0.5">{message}</p>
           </div>
         </div>
       )}

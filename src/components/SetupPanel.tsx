@@ -190,11 +190,13 @@ export function SetupPanel({
     : !settled
       ? 'Checking…'
       : remaining === 0
-        ? 'Complete'
-        : // "incomplete" rather than "required": Google sign-in is genuinely optional — the
-          // app works without it via the local .html route — so calling it required
-          // overstated the case for the one item people were most likely to skip.
-          `${remaining} item${remaining === 1 ? '' : 's'} incomplete`
+        ? googleCheck === 'valid'
+          ? 'Complete'
+          : 'Complete (saving to your computer)'
+        : // Names what is outstanding, so the dots beside it never carry that by colour alone.
+          // "needed" rather than "required": Google sign-in is optional (files can be saved to
+          // the computer instead).
+          `${[tokenValid ? null : 'Canvas token', googleResolved ? null : 'Google sign-in'].filter(Boolean).join(' and ')} needed`
 
   return (
     <div className="rounded-2xl overflow-hidden shadow-sm">
@@ -308,7 +310,9 @@ export function SetupPanel({
               {/* No required marker. The Canvas token genuinely is required; this is not,
                   and the asterisk contradicted both the header wording and the "continue
                   without" choice offered below. */}
-              <span className="font-black text-[15px]">Google sign-in</span>
+              <span className="font-black text-[15px]">
+                Google sign-in <span className="font-bold text-[12.5px] text-gray-600">(recommended)</span>
+              </span>
             </div>
 
             <p className="text-[13px] text-gray-600 mb-2.5">
@@ -347,8 +351,8 @@ export function SetupPanel({
                   email={googleStatus.email}
                 />
                 <div className="flex-1 min-w-0">
-                  <p className="font-black text-sm truncate">{googleStatus.name ?? googleStatus.email}</p>
-                  {googleStatus.email && <p className="text-xs text-gray-600 truncate">{googleStatus.email}</p>}
+                  <p className="font-black text-sm break-words">{googleStatus.name ?? googleStatus.email}</p>
+                  {googleStatus.email && <p className="text-xs text-gray-600 break-all">{googleStatus.email}</p>}
                 </div>
                 <button
                   onClick={onGoogleSignOut}
@@ -418,7 +422,7 @@ export function SetupPanel({
                       : 'text-blue-600 underline hover:text-blue-800'
                   }`}
                 >
-                  Use a different account
+                  Choose which Google account to use
                 </button>
               </div>
             )}
@@ -450,8 +454,7 @@ export function SetupPanel({
             <div className="flex items-center gap-2 mb-2">
               <KeyRound className="w-4 h-4 text-red-600 flex-shrink-0" aria-hidden="true" />
               <span className="font-black text-[15px]">
-                Canvas API token <span className="text-red-700" aria-hidden="true">*</span>
-                <span className="sr-only">(required)</span>
+                Canvas API token <span className="font-bold text-[12.5px] text-gray-600">(required)</span>
               </span>
             </div>
 
@@ -533,7 +536,7 @@ export function SetupPanel({
                     aria-describedby="canvas-token-purpose canvas-token-help"
                     /* border-gray-500 rather than -200: the border is the only thing marking
                        this out as a field, and 1.4.11 wants 3:1 for that. */
-                    className="w-full border-2 border-gray-500 rounded-xl px-3.5 py-2.5 pr-10 text-sm font-mono focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-blue-200 transition"
+                    className="w-full border-2 border-gray-500 rounded-xl px-3.5 py-2.5 pr-10 text-sm font-mono focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-[#0033a0] transition"
                   />
                   {/* Previously tabIndex={-1}, which left keyboard-only users unable to check
                       what they had pasted into a masked field. */}
@@ -542,7 +545,7 @@ export function SetupPanel({
                     onClick={() => setShowToken((v) => !v)}
                     aria-label={showToken ? 'Hide token' : 'Show token'}
                     aria-pressed={showToken}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
                   >
                     {showToken ? (
                       <EyeOff className="w-4 h-4" aria-hidden="true" />

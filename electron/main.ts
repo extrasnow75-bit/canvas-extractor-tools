@@ -1,3 +1,4 @@
+import { MSG_BAD_COURSE_URL, MSG_BAD_SITE } from './ipc/canvasMessages'
 import { canStoreSecurely } from './ipc/secureStorage'
 import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, type IpcMainInvokeEvent } from 'electron'
 import { finishingTouchNote, type FinishingFailure } from './ipc/finishingTouches'
@@ -91,7 +92,7 @@ function handle(
   listener: (e: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown,
 ): void {
   ipcMain.handle(channel, (e, ...args) => {
-    if (!fromOwnPage(e)) throw new Error('This request did not come from the app window, so it was refused.')
+    if (!fromOwnPage(e)) throw new Error('The app refused a request that did not come from its own window. What to do: close the app, open it again, and try again.')
     return listener(e, ...args)
   })
 }
@@ -231,6 +232,7 @@ handle('dialog:saveFile', async (_e, opts: { defaultName: string; ext: string; l
   if (!filePath) return null
   // The extraction handlers will only write to a path this dialog issued; see savePaths.ts.
   rememberSavePath(filePath)
+  savedFiles.add(filePath)
   return filePath
 })
 
@@ -246,6 +248,15 @@ handle('dialog:chooseFolder', async (_e, opts: { title: string }) => {
   if (canceled || filePaths.length === 0) return null
   rememberSaveFolder(filePaths[0])
   return filePaths[0]
+})
+
+/** Files the save window handed out this session: the only ones "Show in folder" will reveal. */
+const savedFiles = new Set<string>()
+
+handle('app:showSavedFile', (_e, filePath: string) => {
+  if (typeof filePath !== 'string' || !savedFiles.has(filePath) || !existsSync(filePath)) return false
+  shell.showItemInFolder(filePath)
+  return true
 })
 
 // Opens only a folder an extraction created, never an arbitrary path from the renderer.
@@ -309,7 +320,7 @@ async function denyUnapprovedHost(
   if (!parsed) return null // the handler reports a bad address in its own words
   const host = new URL(parsed.baseUrl).host
   if (await confirmCanvasHost(BrowserWindow.fromWebContents(e.sender), host)) return null
-  return { ok: false, message: 'Cancelled. Your Canvas token was not sent to that site.' }
+  return { ok: false, message: 'Cancelled, so your Canvas token was not sent to that site. What to do: if that is your school’s Canvas, try again and choose to send it.' }
 }
 
 function guarded<A extends { courseUrl?: string }, R>(
@@ -371,7 +382,7 @@ async function confirmCanvasHost(win: BrowserWindow | null, host: string): Promi
 
 handle('canvas:getCourseName', async (e, args: { courseUrl: string; token: string }) => {
   const parsed = parseCourseUrl(args.courseUrl)
-  if (!parsed) return { ok: false, message: 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345' }
+  if (!parsed) return { ok: false, message: MSG_BAD_COURSE_URL }
   const ref: CourseRef = { ...parsed, token: args.token }
   const denied = await denyUnapprovedHost(e, args.courseUrl)
   if (denied) return denied
@@ -394,7 +405,7 @@ handle(
   'canvas:listModules',
   guarded(async (_e, args: { courseUrl: string; token: string }) => {
     const parsed = parseCourseUrl(args.courseUrl)
-    if (!parsed) return { ok: false, message: 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345' }
+    if (!parsed) return { ok: false, message: MSG_BAD_COURSE_URL }
     const ref: CourseRef = { ...parsed, token: args.token }
     try {
       const modules = await canvasGet<{ id: number; name: string; items_count?: number }>(`/courses/${ref.courseId}/modules`, ref)
@@ -409,9 +420,9 @@ handle(
 
 handle('canvas:listCourses', async (e, args: { site: string; token: string }) => {
   const site = normalizeSite(args.site)
-  if (!site) return { ok: false, message: 'That is not a Canvas site address. It should look like yourschool.instructure.com' }
+  if (!site) return { ok: false, message: MSG_BAD_SITE }
   if (!(await confirmCanvasHost(BrowserWindow.fromWebContents(e.sender), new URL(site).host))) {
-    return { ok: false, message: 'Cancelled. Your Canvas token was not sent to that site, so no courses were loaded.' }
+    return { ok: false, message: 'Cancelled, so your Canvas token was not sent to that site and no courses were loaded. What to do: if that is your school’s Canvas, try again and choose to send it.' }
   }
   try {
     return { ok: true, site, courses: await listMyCourses(site, args.token) }
@@ -426,7 +437,7 @@ handle(
   'canvas:listItems',
   guarded(async (_e, args: { tool: PickerTool; courseUrl: string; token: string }) => {
     const parsed = parseCourseUrl(args.courseUrl)
-    if (!parsed) return { ok: false, message: 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345' }
+    if (!parsed) return { ok: false, message: MSG_BAD_COURSE_URL }
     const ref: CourseRef = { ...parsed, token: args.token }
     try {
       const items = await listItemsForTool(args.tool, ref)
@@ -466,7 +477,7 @@ handle(
     const denied = await denyUnapprovedHost(e, args.courseUrl)
     if (denied) return denied
     const parsed = parseCourseUrl(args.courseUrl)
-    if (!parsed) return { ok: false, message: 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345' }
+    if (!parsed) return { ok: false, message: MSG_BAD_COURSE_URL }
     // Checked before any Canvas work. The upload is the last step, so without this a person who
     // is not signed in waits through the whole extraction and only then learns it cannot be saved.
     // Google being unreachable is not a reason to stop: that is tried anyway.
@@ -489,7 +500,7 @@ handle(
         // reserving it the bar reached 100% before that work started and the app looked hung.
         const data = await buildSettingsData(ref, selectedIds, cancel, progress, 1)
         if (data.tabs.length === 0) {
-          return { ok: false, message: 'No settings tables were selected.' }
+          return { ok: false, message: 'No settings tables were chosen, so nothing was made. What to do: tick at least one item in the list, then extract again.' }
         }
         // The four blank template tabs go last and grey; the course's own tabs keep no colour.
         const sheetData = withBlankTemplates(data)
@@ -544,12 +555,12 @@ handle(
         docName = `${built.courseName} — Clean Course Content Extraction`
       } else if (args.tool === 'quizzes') {
         const built = await buildQuizzesHtml(ref, selectedIds, cancel, progress)
-        if (!built) return { ok: false, message: 'No quizzes found in this course.' }
+        if (!built) return { ok: false, empty: true, message: 'This course has no quizzes, so there was nothing to extract and no file was made.' }
         html = built.html
         docName = `${built.courseName} Quiz Questions`
       } else {
         const built = await buildRubricsHtml(ref, selectedIds, cancel, progress)
-        if (!built) return { ok: false, message: 'No rubrics found in this course.' }
+        if (!built) return { ok: false, empty: true, message: 'This course has no rubrics, so there was nothing to extract and no file was made.' }
         html = built.html
         docName = `${built.courseName} Rubrics`
       }

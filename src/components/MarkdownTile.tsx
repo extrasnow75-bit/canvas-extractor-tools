@@ -284,8 +284,8 @@ export function MarkdownTile({ label, description, icon, tileBg, courseUrl, toke
               onClick={() => void run()}
               aria-disabled={nothingChosen}
               aria-describedby={nothingChosen ? `${TOOL_ID}-none` : undefined}
-              className={`flex-1 rounded-l-xl text-white font-black text-[13px] py-2.5 flex items-center justify-center gap-2 transition ${
-                nothingChosen ? 'bg-gray-400 cursor-not-allowed' : 'bg-[#0033a0] hover:bg-[#002d8f]'
+              className={`flex-1 rounded-l-xl font-black text-[13px] py-2.5 flex items-center justify-center gap-2 transition ${
+                nothingChosen ? 'bg-gray-200 text-gray-700 cursor-not-allowed' : 'bg-[#0033a0] text-white hover:bg-[#002d8f]'
               }`}
             >
               <FolderDown className="w-4 h-4" aria-hidden="true" />
@@ -303,7 +303,7 @@ export function MarkdownTile({ label, description, icon, tileBg, courseUrl, toke
           </div>
           {nothingChosen && (
             <p id={`${TOOL_ID}-none`} className="text-xs text-gray-700 mt-2 text-center">
-              Choose at least one module.
+              Select at least one module.
             </p>
           )}
           <div id={`${TOOL_ID}-module-picker`} hidden={!chooseOpen} className="mt-2.5 border border-gray-200 rounded-xl p-3 bg-white">
@@ -338,7 +338,7 @@ export function MarkdownTile({ label, description, icon, tileBg, courseUrl, toke
                     onClick={() => setSelected(everyModule ? new Set() : new Set(modules.map((m) => m.id)))}
                     className="text-xs font-bold text-blue-600 underline hover:text-blue-800 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]"
                   >
-                    Toggle all
+                    {everyModule ? 'Clear all' : 'Select all'}
                   </button>
                 </div>
                 <p id={`${TOOL_ID}-refresh-note`} className="text-[11px] text-gray-600 mb-1">
@@ -363,7 +363,7 @@ export function MarkdownTile({ label, description, icon, tileBg, courseUrl, toke
                         }
                         className="w-3.5 h-3.5 accent-[#0033a0]"
                       />
-                      <span className="truncate">
+                      <span className="min-w-0 break-words">
                         {m.name} <span className="text-gray-600">({m.itemCount} item{m.itemCount === 1 ? '' : 's'})</span>
                       </span>
                     </label>

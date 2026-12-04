@@ -1,3 +1,4 @@
+import { MSG_BAD_COURSE_URL } from './canvasMessages'
 import { containBody } from './htmlContain'
 import { IpcMainInvokeEvent } from 'electron'
 import { writeFileSync } from 'fs'
@@ -395,7 +396,7 @@ export async function handleCleanExport(
     return {
       ok: false,
       message:
-        'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345',
+        MSG_BAD_COURSE_URL,
     }
   }
   const selectedIds = args.selectedIds ? new Set(args.selectedIds) : null

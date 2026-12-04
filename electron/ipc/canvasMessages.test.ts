@@ -35,7 +35,9 @@ describe('what a failed request was about', () => {
   it('blames the course link only when the course itself was requested', () => {
     expect(whatIsAsked('https://x.instructure.com/api/v1/courses/123')).toBeUndefined()
     expect(whatIsAsked('https://x.instructure.com/api/v1/courses?per_page=100')).toBe('your list of courses')
-    expect(whatIsAsked('https://x.instructure.com/api/v1/courses/123/quizzes?per_page=100')).toBe('part of this course')
+    expect(whatIsAsked('https://x.instructure.com/api/v1/courses/123/quizzes?per_page=100')).toBe('this course’s quizzes')
+    expect(whatIsAsked('https://x.instructure.com/api/quiz/v1/courses/123/quizzes/4/items')).toBe('this course’s New Quizzes')
+    expect(whatIsAsked('https://x.instructure.com/api/v1/courses/123/content_migrations')).toBe('part of this course')
   })
   it('says a missing quiz list is not a missing course', () => {
     const m = canvasApiMessage(404, 'not found', 'part of this course')

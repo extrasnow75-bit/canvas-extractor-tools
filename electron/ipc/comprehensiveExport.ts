@@ -14,6 +14,7 @@
  *
  * The order matters: each file needs the addresses of the one made before it.
  */
+import { MSG_BAD_COURSE_URL } from './canvasMessages'
 import type { IpcMainInvokeEvent } from 'electron'
 import { randomUUID } from 'crypto'
 import {
@@ -44,7 +45,6 @@ import { blankTemplateTabs, safeTabTitle, TEMPLATE_TAB_COLOR } from './settingsE
 import { PREFIX_KEY, prefixFor, sheetTabName } from '../../shared/linkedTabs'
 import { isPartial, ITEMS, linkedFileName, QUIZZES, RUBRICS, scopeLine, SETTINGS_TABLES } from './linkedScope'
 
-const BAD_URL = 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345'
 
 interface StoredPlan {
   courseUrl: string
@@ -247,7 +247,7 @@ export async function handleComprehensivePlan(
   },
 ): Promise<ComprehensivePlanResult> {
   const parsed = parseCourseUrl(args.courseUrl)
-  if (!parsed) return { ok: false, message: BAD_URL }
+  if (!parsed) return { ok: false, message: MSG_BAD_COURSE_URL }
   const notReady = await googleReady()
   if (notReady) return { ok: false, message: notReady }
 
@@ -313,10 +313,10 @@ export async function handleComprehensiveBuild(
 ): Promise<ComprehensiveBuildResult> {
   const stored = plans.get(args.planId)
   if (!stored || stored.courseUrl !== args.courseUrl) {
-    return { ok: false, message: 'This review is out of date. Start the linked extraction again.' }
+    return { ok: false, message: 'These settings tabs are out of date, so the files can’t be built from them. This happens when another linked extraction has started since. What to do: press Cancel and start the linked extraction again.' }
   }
   const parsed = parseCourseUrl(args.courseUrl)
-  if (!parsed) return { ok: false, message: BAD_URL }
+  if (!parsed) return { ok: false, message: MSG_BAD_COURSE_URL }
   const notReady = await googleReady()
   if (notReady) return { ok: false, message: notReady }
 
@@ -331,13 +331,13 @@ export async function handleComprehensiveBuild(
     for (const key of tab.itemKeys) {
       const t = byKey.get(key)
       if (!t || seen.has(key) || t.template.kind !== kind) {
-        return { ok: false, message: 'The reviewed tabs do not match the course. Start the linked extraction again.' }
+        return { ok: false, message: 'The settings tabs no longer match the course, so the files can’t be built from them. What to do: press Cancel and start the linked extraction again.' }
       }
       seen.add(key)
     }
   }
   if (seen.size !== byKey.size) {
-    return { ok: false, message: 'Some items were left out of every tab. Start the linked extraction again.' }
+    return { ok: false, message: 'Some items aren’t in any settings tab, so the Sheet can’t be built. What to do: press Cancel and start the linked extraction again.' }
   }
 
   const cancel = beginJob(args.jobId)
