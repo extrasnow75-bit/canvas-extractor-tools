@@ -135,6 +135,17 @@ function isSurvey(quizType: string): boolean {
   return quizType === 'survey' || quizType === 'graded_survey'
 }
 
+/**
+ * The Template Quiz's survey line, written under the quiz title: "Quiz type: Survey" or
+ * "Quiz type: Graded survey". It tells the person building the quiz, and the Canvas Quiz Creator,
+ * that no answer is marked correct because none is meant to be. Null for any other quiz.
+ */
+export function surveyLine(quizType: string | undefined): string | null {
+  if (quizType === 'graded_survey') return 'Quiz type: Graded survey'
+  if (quizType === 'survey') return 'Quiz type: Survey'
+  return null
+}
+
 /** Equal scores on every choice of a choice question: Canvas gives no way to tell which is right. */
 function allWeightsEqualAndAmbiguous(answers: CanvasAnswer[], questionType: string): boolean {
   if (questionType !== 'multiple_choice_question' && questionType !== 'true_false_question') return false
@@ -521,6 +532,8 @@ export async function buildQuizzesHtml(
     if (moduleName) {
       parts.push(`<h3 style="font-family:${FONT};">${escapeHtml(moduleName)}</h3>`)
     }
+    const survey = quiz.kind === 'classic' ? surveyLine(quiz.quiz?.quiz_type) : null
+    if (survey) parts.push(line(survey))
 
     if ('failed' in got) {
       if (got.kind === 'new') {

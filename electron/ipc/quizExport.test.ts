@@ -240,3 +240,14 @@ describe('formatQuestion', () => {
     ])
   })
 })
+
+describe('surveyLine', () => {
+  it('writes the Template Quiz survey line for surveys only', async () => {
+    const { surveyLine } = await import('./quizExport')
+    expect(surveyLine('survey')).toBe('Quiz type: Survey')
+    expect(surveyLine('graded_survey')).toBe('Quiz type: Graded survey')
+    expect(surveyLine('assignment')).toBeNull()
+    expect(surveyLine('practice_quiz')).toBeNull()
+    expect(surveyLine(undefined)).toBeNull()
+  })
+})
