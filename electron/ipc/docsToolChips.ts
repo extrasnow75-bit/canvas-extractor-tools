@@ -73,6 +73,32 @@ export const ICON_DEFINITION_TITLE = 'Icons'
 export const TOOL_DEFINITION_ID = 'kix.canvastool'
 export const TOOL_DEFINITION_TITLE = 'Tool/Page'
 
+/**
+ * The Blueprint's "Text Header Display" list, the chip at the end of each due-by header. Copied
+ * from the template, in its order. The extraction picks the second or the fourth: everything it
+ * finds is already built, so "Do not build in Canvas" is only ever chosen by a person.
+ */
+export const HEADER_OPTIONS = [
+  { name: 'Display header as:', optionId: 'dropdownItem.hd-display', red: false },
+  { name: 'Text Header in Canvas', optionId: 'dropdownItem.hd-text', red: true },
+  { name: 'Do not build in Canvas', optionId: 'dropdownItem.hd-nobuild', red: true },
+  { name: 'Unpublished Text Header in Canvas', optionId: 'dropdownItem.hd-unpub', red: true },
+] as const
+export const HEADER_DEFINITION_ID = 'kix.headerdisplay'
+export const HEADER_DEFINITION_TITLE = 'Text Header Display'
+/** The template's chip: 11pt italic, in the due header's blue. */
+const HEADER_CHIP_STYLE = {
+  textStyle: {
+    italic: true,
+    bold: false,
+    fontSize: { magnitude: 11, unit: 'PT' },
+    foregroundColor: { color: { rgbColor: { red: 0, green: 0.2, blue: 0.627451 } } },
+  },
+  fields: 'italic,bold,fontSize,foregroundColor',
+}
+/** "[Text Header in Canvas]" at the end of a due header, with the space before it. */
+const HEADER_MARKER_RE = / ?\[((?:Unpublished )?Text Header in Canvas)\]\s*$/
+
 /** The tool names a line may start with, longest first so "Assignment (Not Graded)" beats "Assignment". */
 const NAMES = TOOL_OPTIONS.filter((o) => o.name !== 'Select Tool')
   .map((o) => o.name)
@@ -87,6 +113,7 @@ export interface ChipElement {
   startIndex?: number
   endIndex?: number
   paragraph?: {
+    paragraphStyle?: { namedStyleType?: string }
     elements?: Array<{
       startIndex?: number
       textRun?: { content?: string; textStyle?: { bold?: boolean; foregroundColor?: { color?: { rgbColor?: { red?: number; green?: number; blue?: number } } } } }
@@ -145,11 +172,80 @@ export function iconDefinitionRequest(): Record<string, unknown> {
   }
 }
 
+export function headerDefinitionRequest(): Record<string, unknown> {
+  return {
+    createDropdownDefinition: {
+      dropdownDefinition: {
+        dropdownDefinitionId: HEADER_DEFINITION_ID,
+        dropdownDefinitionProperties: {
+          title: HEADER_DEFINITION_TITLE,
+          options: HEADER_OPTIONS.map((o) => ({
+            optionId: o.optionId,
+            displayValue: o.name,
+            textStyle: {
+              backgroundColor: { color: { rgbColor: GREY_A } },
+              ...(o.red ? { foregroundColor: { color: { rgbColor: RED } } } : {}),
+            },
+          })),
+        },
+      },
+    },
+  }
+}
+
 interface Edit {
   start: number
   length: number
   definitionId: string
   optionId: string
+  /** Text put in front of the chip (the template's two tabs before the header chip). */
+  prefix?: string
+  /** How the chip looks; bold red when not given. */
+  style?: { textStyle: Record<string, unknown>; fields: string }
+}
+
+/** The paragraph's text, and a way to turn a position in it into a position in the document. */
+function paragraphText(el: ChipElement): { text: string; docIndex: (textPos: number) => number } {
+  const segments: Array<{ docStart: number; textStart: number; length: number }> = []
+  let text = ''
+  let next = el.startIndex ?? 0
+  for (const e of el.paragraph?.elements ?? []) {
+    const content = e.textRun?.content
+    if (content === undefined) {
+      next = (e.startIndex ?? next) + 1
+      continue
+    }
+    const docStart = e.startIndex ?? next
+    segments.push({ docStart, textStart: text.length, length: content.length })
+    text += content
+    next = docStart + content.length
+  }
+  const docIndex = (textPos: number): number => {
+    const seg = segments.find((g) => textPos >= g.textStart && textPos < g.textStart + g.length)
+    return seg ? seg.docStart + (textPos - seg.textStart) : -1
+  }
+  return { text, docIndex }
+}
+
+/** The "Display header as:" marker at the end of a due header, as a chip edit. */
+function headerEdit(el: ChipElement): Edit | null {
+  if (el.paragraph?.paragraphStyle?.namedStyleType !== 'HEADING_3') return null
+  const { text, docIndex } = paragraphText(el)
+  const m = HEADER_MARKER_RE.exec(text.replace(/\n$/, ''))
+  if (!m) return null
+  const start = docIndex(m.index)
+  const end = docIndex(m.index + m[0].trimEnd().length - 1)
+  if (start < 0 || end !== start + m[0].trimEnd().length - 1) return null
+  const option = HEADER_OPTIONS.find((o) => o.name === m[1])
+  if (!option) return null
+  return {
+    start,
+    length: m[0].trimEnd().length,
+    definitionId: HEADER_DEFINITION_ID,
+    optionId: option.optionId,
+    prefix: '\t\t',
+    style: HEADER_CHIP_STYLE,
+  }
 }
 
 /** Every "[Name Icon]" in the paragraph, with its position in the document. */
@@ -210,24 +306,24 @@ export function planToolChips(content: ChipElement[]): { requests: Array<Record<
       }
     }
     edits.push(...iconEdits(el))
+    const header = headerEdit(el)
+    if (header) edits.push(header)
   }
   if (edits.length === 0) return { requests: [], chips: 0 }
 
   const requests: Array<Record<string, unknown>> = []
   if (edits.some((e) => e.definitionId === TOOL_DEFINITION_ID)) requests.push(definitionRequest())
   if (edits.some((e) => e.definitionId === ICON_DEFINITION_ID)) requests.push(iconDefinitionRequest())
-  for (const { start, length, definitionId, optionId } of edits.sort((a, b) => b.start - a.start)) {
+  if (edits.some((e) => e.definitionId === HEADER_DEFINITION_ID)) requests.push(headerDefinitionRequest())
+  for (const { start, length, definitionId, optionId, prefix, style } of edits.sort((a, b) => b.start - a.start)) {
+    const look = style ?? { textStyle: { bold: true, foregroundColor: { color: { rgbColor: RED } } }, fields: 'bold,foregroundColor' }
     requests.push(
       { deleteContentRange: { range: { startIndex: start, endIndex: start + length } } },
       { insertDropdown: { location: { index: start }, dropdownDefinitionId: definitionId, selectedOptionId: optionId } },
-      {
-        updateTextStyle: {
-          range: { startIndex: start, endIndex: start + 1 },
-          textStyle: { bold: true, foregroundColor: { color: { rgbColor: RED } } },
-          fields: 'bold,foregroundColor',
-        },
-      },
+      { updateTextStyle: { range: { startIndex: start, endIndex: start + 1 }, ...look } },
     )
+    // Inserted in front of the chip, so the chip moves along and nothing earlier shifts.
+    if (prefix) requests.push({ insertText: { location: { index: start }, text: prefix } })
   }
   return { requests, chips: edits.length }
 }

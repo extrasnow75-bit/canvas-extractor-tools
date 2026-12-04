@@ -293,3 +293,12 @@ describe('withReadingLayout script policy', () => {
     expect(out).toContain('frame-src https:')
   })
 })
+
+describe('due header display marker', () => {
+  it('says whether the Text Header is published in Canvas', async () => {
+    const { dueHeader } = await import('./blueprintFormat')
+    expect(dueHeader('Due by Sunday', false, true)).toContain('[Text Header in Canvas]')
+    expect(dueHeader('Due by Sunday', false, false)).toContain('[Unpublished Text Header in Canvas]')
+    expect(dueHeader('Due by Sunday', false)).not.toContain('Text Header in Canvas')
+  })
+})

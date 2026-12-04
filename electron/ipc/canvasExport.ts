@@ -62,6 +62,8 @@ export interface CanvasModuleItem {
   content_id?: number
   page_url?: string
   external_url?: string
+  /** Whether the item is published. Canvas gives it to teachers; undefined is read as published. */
+  published?: boolean
   /** Picker key for an item that no module holds (see looseContent.ts); module items use mi-<id>. */
   key?: string
 }
@@ -326,7 +328,7 @@ async function renderModuleItem(
     }
     case 'SubHeader':
       return isDueHeader(item.title)
-        ? { parts: [dueHeader(item.title, cssBorders)], isDueHeader: true }
+        ? { parts: [dueHeader(item.title, cssBorders, item.published !== false)], isDueHeader: true }
         : { parts: [subHeader(item.title)] }
     default:
       return {

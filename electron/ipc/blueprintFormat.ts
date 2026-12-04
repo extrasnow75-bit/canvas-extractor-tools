@@ -264,18 +264,35 @@ export function isDueHeader(title: string): boolean {
  * Keep it true for the local .html extraction, where nothing runs afterwards and the CSS is
  * the only thing drawing the rules.
  */
-export function dueHeader(title: string, cssBorders = true): string {
+export function dueHeader(title: string, cssBorders = true, published?: boolean): string {
   const borders = cssBorders
     ? `border-top:1.5pt solid ${BORDER_BLUE};border-bottom:1.5pt solid ${BORDER_BLUE};` +
       'padding-top:2pt;padding-bottom:2pt;'
     : ''
+  // "Display header as:" — published or not, as the Text Header is in Canvas. In a Google Doc
+  // this marker becomes the Blueprint's dropdown chip (see docsToolChips.ts).
+  const display =
+    published === undefined
+      ? ''
+      : ` <span style="font-family:${FONT};font-size:11pt;font-style:italic;font-weight:normal;color:${DEEP_BLUE};">` +
+        `${escapeHtml(headerDisplayMarker(published))}</span>`
   return (
     `<h3 style="${NO_INDENT}font-family:${FONT};font-size:15pt;font-weight:bold;color:${DEEP_BLUE};` +
     borders +
     '">' +
     `<span style="font-family:${FONT};font-size:15pt;font-weight:bold;color:${DEEP_BLUE};">${escapeHtml(title)}</span>` +
+    display +
     '</h3>'
   )
+}
+
+/** The Blueprint's "Display header as:" choices that an extraction can make. */
+export const HEADER_DISPLAY_PUBLISHED = 'Text Header in Canvas'
+export const HEADER_DISPLAY_UNPUBLISHED = 'Unpublished Text Header in Canvas'
+
+/** The text a due header carries until it becomes the dropdown chip: "[Text Header in Canvas]". */
+export function headerDisplayMarker(published: boolean): string {
+  return `[${published ? HEADER_DISPLAY_PUBLISHED : HEADER_DISPLAY_UNPUBLISHED}]`
 }
 
 /** Non-due Canvas text header (SubHeader) — blue H3, 15pt. */

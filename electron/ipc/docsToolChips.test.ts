@@ -147,3 +147,44 @@ describe('a Page line is the name alone', () => {
     expect(at).toEqual([60, 10])
   })
 })
+
+describe('the "Display header as:" chip on due headers', () => {
+  const header = (start: number, title: string, marker: string, style = 'HEADING_3'): ChipElement => ({
+    startIndex: start,
+    endIndex: start + title.length + marker.length + 1,
+    paragraph: {
+      paragraphStyle: { namedStyleType: style },
+      elements: [
+        { startIndex: start, textRun: { content: title } },
+        { startIndex: start + title.length, textRun: { content: `${marker}\n` } },
+      ],
+    },
+  })
+  const title = 'Due by Sunday at 11:59 p.m. Mountain Time'
+
+  it('turns the marker into the template chip, with two tabs before it', () => {
+    const { requests, chips } = planToolChips([header(10, title, ' [Text Header in Canvas]')])
+    expect(chips).toBe(1)
+    const def = (requests[0] as { createDropdownDefinition: { dropdownDefinition: { dropdownDefinitionProperties: { title: string; options: Array<{ displayValue: string }> } } } }).createDropdownDefinition.dropdownDefinition
+    expect(def.dropdownDefinitionProperties.title).toBe('Text Header Display')
+    expect(def.dropdownDefinitionProperties.options.map((o) => o.displayValue)).toEqual([
+      'Display header as:', 'Text Header in Canvas', 'Do not build in Canvas', 'Unpublished Text Header in Canvas',
+    ])
+    const start = 10 + title.length
+    expect(requests.slice(1)).toEqual([
+      { deleteContentRange: { range: { startIndex: start, endIndex: start + ' [Text Header in Canvas]'.length } } },
+      { insertDropdown: { location: { index: start }, dropdownDefinitionId: 'kix.headerdisplay', selectedOptionId: 'dropdownItem.hd-text' } },
+      expect.objectContaining({ updateTextStyle: expect.objectContaining({ range: { startIndex: start, endIndex: start + 1 } }) }),
+      { insertText: { location: { index: start }, text: '\t\t' } },
+    ])
+  })
+
+  it('chooses the unpublished option for an unpublished header', () => {
+    const { requests } = planToolChips([header(10, title, ' [Unpublished Text Header in Canvas]')])
+    expect(JSON.stringify(requests)).toContain('"selectedOptionId":"dropdownItem.hd-unpub"')
+  })
+
+  it('ignores the words outside a Heading 3', () => {
+    expect(planToolChips([header(10, title, ' [Text Header in Canvas]', 'NORMAL_TEXT')]).chips).toBe(0)
+  })
+})
