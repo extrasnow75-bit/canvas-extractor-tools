@@ -576,7 +576,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion }: Props
             <div className="space-y-3">
               <ResourceLink
                 label="Template Quiz"
-                href="https://docs.google.com/document/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/edit?tab=t.0#heading=h.qet84pprm5t9"
+                href="https://docs.google.com/document/d/1paArYgINZQW2fwsV5gFGH8bF7xUMbu4BvhbNIfzN77U/edit?tab=t.0#heading=h.qet84pprm5t9"
               />
               <ResourceLink
                 label="Quiz Questions Extraction Template"

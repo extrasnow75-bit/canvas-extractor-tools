@@ -30,6 +30,9 @@ on:
 
 jobs:
   build:
+    # Building needs only to read the code; publishing happens in the release job below.
+    permissions:
+      contents: read
     strategy:
       # fail-fast off so a Mac build failing does not cancel a Windows build that is fine;
       # the release job still needs both, so nothing half-built gets published.
@@ -39,9 +42,12 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Don't leave the job's GitHub token in .git/config, where install scripts could read it.
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # vite and electron-vite require ^20.19 || >=22.12. Plain "20" resolves to the
           # latest 20.x, which clears that floor only just — 22 leaves room.
@@ -81,7 +87,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Upload installer
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-${{ matrix.os }}
           # Only the installers themselves — release/ also holds the unpacked app directory,
@@ -104,12 +110,13 @@ jobs:
 
     steps:
       # Only for RELEASE_NOTES.md; the installer comes from the build job's artifact.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout: RELEASE_NOTES.md
           sparse-checkout-cone-mode: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
           merge-multiple: true

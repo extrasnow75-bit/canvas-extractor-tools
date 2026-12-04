@@ -20,14 +20,14 @@
     "@types/turndown": "^5.0.6",
     "@vitejs/plugin-react": "^4.3.1",
     "autoprefixer": "^10.4.19",
-    "electron": "^43.3.0",
-    "electron-builder": "^26.15.3",
+    "electron": "^43.8.13",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
     "postcss": "^8.5.25",
     "tailwindcss": "^3.4.4",
     "typescript": "^5.4.5",
-    "vite": "^7.3.6",
-    "vitest": "^4.1.11"
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
@@ -72,7 +72,10 @@
     "electronFuses": {
       "runAsNode": false,
       "enableNodeOptionsEnvironmentVariable": false,
-      "enableNodeCliInspectArguments": false
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "enableCookieEncryption": true
     }
   },
   "overrides": {

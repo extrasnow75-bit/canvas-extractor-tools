@@ -1,4 +1,5 @@
 import { BrowserWindow } from 'electron'
+import { readBodyCapped } from './cappedBody'
 import { CourseRef, canvasGetOne, isCancellation } from './canvasUtils'
 
 /**
@@ -72,8 +73,9 @@ export async function loadIconDataUri(fileId: string, ref: CourseRef): Promise<s
     if (!file.url || !/^https:\/\//i.test(file.url)) return null
     const res = await fetch(file.url, { signal: AbortSignal.timeout(20_000) })
     if (!res.ok) return null
-    const bytes = Buffer.from(await res.arrayBuffer())
-    if (bytes.length === 0 || bytes.length > MAX_ICON_BYTES) return null
+    const body = await readBodyCapped(res, MAX_ICON_BYTES)
+    if (!body || body.byteLength === 0) return null
+    const bytes = Buffer.from(body)
 
     const type = (res.headers.get('content-type') ?? file['content-type'] ?? '')
       .split(';')[0]

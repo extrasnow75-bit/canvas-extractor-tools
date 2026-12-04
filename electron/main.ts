@@ -75,6 +75,28 @@ function isOwnPage(win: BrowserWindow, url: string): boolean {
 }
 
 /**
+ * Every handler below answers only the app's own page, in the window's top frame. Nothing else
+ * should ever be able to send these messages (the window never loads other pages, and frames are
+ * refused), but if something did, it gets no token and no file access.
+ */
+function fromOwnPage(e: Electron.IpcMainInvokeEvent): boolean {
+  const frame = e.senderFrame
+  const win = BrowserWindow.fromWebContents(e.sender)
+  if (!frame || !win || frame.parent) return false
+  return isOwnPage(win, frame.url)
+}
+
+function handle(
+  channel: string,
+  listener: (e: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown,
+): void {
+  ipcMain.handle(channel, (e, ...args) => {
+    if (!fromOwnPage(e)) throw new Error('This request did not come from the app window, so it was refused.')
+    return listener(e, ...args)
+  })
+}
+
+/**
  * Hand a URL to the OS browser — but only if it is one the OS should treat as a web page.
  *
  * `shell.openExternal` launches whatever the platform has registered for the scheme, so an
@@ -172,7 +194,7 @@ function windowFor(e: { sender: Electron.WebContents }): BrowserWindow | null {
 
 // ─── Credential storage (safeStorage = Windows Credential Manager) ────────────
 
-ipcMain.handle('credentials:save', (_e, creds: Record<string, string>) => {
+handle('credentials:save', (_e, creds: Record<string, string>) => {
   if (!canStoreSecurely()) {
     throw new Error('OS keychain not available')
   }
@@ -180,7 +202,7 @@ ipcMain.handle('credentials:save', (_e, creds: Record<string, string>) => {
   writeFileSync(CREDS_PATH, encrypted)
 })
 
-ipcMain.handle('credentials:load', () => {
+handle('credentials:load', () => {
   if (!existsSync(CREDS_PATH)) return {}
   if (!canStoreSecurely()) return {}
   try {
@@ -191,7 +213,7 @@ ipcMain.handle('credentials:load', () => {
   }
 })
 
-ipcMain.handle('credentials:clear', () => {
+handle('credentials:clear', () => {
   if (existsSync(CREDS_PATH)) {
     writeFileSync(CREDS_PATH, Buffer.alloc(0))
   }
@@ -199,7 +221,7 @@ ipcMain.handle('credentials:clear', () => {
 
 // ─── File save dialog ─────────────────────────────────────────────────────────
 
-ipcMain.handle('dialog:saveFile', async (_e, opts: { defaultName: string; ext: string; label: string }) => {
+handle('dialog:saveFile', async (_e, opts: { defaultName: string; ext: string; label: string }) => {
   const { filePath } = await dialog.showSaveDialog({
     // A bare file name opens the dialog wherever it was last used, which on a fresh install is
     // Documents. Files that are downloads belong in Downloads, on Windows and macOS alike.
@@ -215,7 +237,7 @@ ipcMain.handle('dialog:saveFile', async (_e, opts: { defaultName: string; ext: s
 // ─── Update check ─────────────────────────────────────────────────────────────
 
 // A folder for an extraction that writes several files. Redeemed once; see savePaths.ts.
-ipcMain.handle('dialog:chooseFolder', async (_e, opts: { title: string }) => {
+handle('dialog:chooseFolder', async (_e, opts: { title: string }) => {
   const { filePaths, canceled } = await dialog.showOpenDialog({
     title: opts.title,
     defaultPath: app.getPath('downloads'),
@@ -227,32 +249,32 @@ ipcMain.handle('dialog:chooseFolder', async (_e, opts: { title: string }) => {
 })
 
 // Opens only a folder an extraction created, never an arbitrary path from the renderer.
-ipcMain.handle('app:showExportedFolder', async (_e, folderPath: string) => {
+handle('app:showExportedFolder', async (_e, folderPath: string) => {
   if (!isExportedFolder(folderPath)) return false
   return (await shell.openPath(folderPath)) === ''
 })
 
-ipcMain.handle('app:version', () => app.getVersion())
-ipcMain.handle('app:checkUpdate', () => checkForUpdate())
+handle('app:version', () => app.getVersion())
+handle('app:checkUpdate', () => checkForUpdate())
 
 // The user-initiated check. Unlike app:checkUpdate it hits the network every time and
 // reports whether the check itself failed, rather than folding that into "no update".
-ipcMain.handle('app:checkUpdateNow', () => checkNow())
+handle('app:checkUpdateNow', () => checkNow())
 
 // Takes no URL on purpose: the destination is a constant here, so the renderer cannot use
 // this as a general "open any link in the browser" capability.
-ipcMain.handle('app:openReleases', () => shell.openExternal(RELEASES_PAGE))
+handle('app:openReleases', () => shell.openExternal(RELEASES_PAGE))
 
 // Whether the local-save notice has been dismissed for good. A display preference, so it
 // lives in settings.json rather than the keychain.
-ipcMain.handle('app:getHideLocalSaveNotice', () => readSettings().hideLocalSaveNotice === true)
-ipcMain.handle('app:setHideLocalSaveNotice', (_e, hide: boolean) => {
+handle('app:getHideLocalSaveNotice', () => readSettings().hideLocalSaveNotice === true)
+handle('app:setHideLocalSaveNotice', (_e, hide: boolean) => {
   updateSettings({ hideLocalSaveNotice: hide === true })
 })
 
 // ─── Interface zoom ───────────────────────────────────────────────────────────
 
-ipcMain.handle('app:getZoom', (e) => {
+handle('app:getZoom', (e) => {
   const win = windowFor(e)
   return {
     level: win ? win.webContents.getZoomLevel() : 0,
@@ -261,13 +283,13 @@ ipcMain.handle('app:getZoom', (e) => {
   }
 })
 
-ipcMain.handle('app:stepZoom', (e, delta: number) => {
+handle('app:stepZoom', (e, delta: number) => {
   const win = windowFor(e)
   // Only ever ±1 from the renderer; the size of a step is not the renderer's decision.
   return win ? stepZoom(win, delta > 0 ? 1 : -1) : 0
 })
 
-ipcMain.handle('app:resetZoom', (e) => {
+handle('app:resetZoom', (e) => {
   const win = windowFor(e)
   return win ? applyZoomLevel(win, 0) : 0
 })
@@ -296,7 +318,7 @@ function guarded<A extends { courseUrl?: string }, R>(
   return async (e, args) => (await denyUnapprovedHost(e, args?.courseUrl)) ?? handler(e, args)
 }
 
-ipcMain.handle(
+handle(
   'canvas:verifyToken',
   guarded((_e, args: { token: string; courseUrl?: string }) => {
     const parsed = args.courseUrl ? parseCourseUrl(args.courseUrl) : null
@@ -304,19 +326,19 @@ ipcMain.handle(
   }),
 )
 
-ipcMain.handle('canvas:exportContent', guarded(handleCanvasExport))
-ipcMain.handle('canvas:exportClean', guarded(handleCleanExport))
-ipcMain.handle('canvas:exportQuizzes', guarded(handleQuizExport))
-ipcMain.handle('canvas:exportRubrics', guarded(handleRubricExport))
-ipcMain.handle('canvas:exportSettings', guarded(handleSettingsExport))
-ipcMain.handle('canvas:exportMarkdown', guarded(handleMarkdownExport))
-ipcMain.handle('canvas:exportImscc', guarded(handleImsccExport))
-ipcMain.handle('canvas:comprehensivePlan', guarded(handleComprehensivePlan))
-ipcMain.handle('canvas:comprehensiveBuild', guarded(handleComprehensiveBuild))
+handle('canvas:exportContent', guarded(handleCanvasExport))
+handle('canvas:exportClean', guarded(handleCleanExport))
+handle('canvas:exportQuizzes', guarded(handleQuizExport))
+handle('canvas:exportRubrics', guarded(handleRubricExport))
+handle('canvas:exportSettings', guarded(handleSettingsExport))
+handle('canvas:exportMarkdown', guarded(handleMarkdownExport))
+handle('canvas:exportImscc', guarded(handleImsccExport))
+handle('canvas:comprehensivePlan', guarded(handleComprehensivePlan))
+handle('canvas:comprehensiveBuild', guarded(handleComprehensiveBuild))
 
 // Stop a running extraction. Cancellation is cooperative: the builders check between
 // items, so the extraction ends at its next checkpoint rather than instantly.
-ipcMain.handle('canvas:cancelExport', (_e, jobId: string) => cancelJob(jobId))
+handle('canvas:cancelExport', (_e, jobId: string) => cancelJob(jobId))
 
 // ─── Course lookup (for the shared Canvas-course card) ────────────────────────
 
@@ -347,7 +369,7 @@ async function confirmCanvasHost(win: BrowserWindow | null, host: string): Promi
   return true
 }
 
-ipcMain.handle('canvas:getCourseName', async (e, args: { courseUrl: string; token: string }) => {
+handle('canvas:getCourseName', async (e, args: { courseUrl: string; token: string }) => {
   const parsed = parseCourseUrl(args.courseUrl)
   if (!parsed) return { ok: false, message: 'That is not a recognized Canvas course URL. It must look like https://yourschool.instructure.com/courses/12345' }
   const ref: CourseRef = { ...parsed, token: args.token }
@@ -368,7 +390,7 @@ ipcMain.handle('canvas:getCourseName', async (e, args: { courseUrl: string; toke
 })
 
 // The modules, for choosing which ones the markdown export writes.
-ipcMain.handle(
+handle(
   'canvas:listModules',
   guarded(async (_e, args: { courseUrl: string; token: string }) => {
     const parsed = parseCourseUrl(args.courseUrl)
@@ -385,7 +407,7 @@ ipcMain.handle(
 
 // ─── The person's own courses (for the "Choose from my courses" list) ─────────
 
-ipcMain.handle('canvas:listCourses', async (e, args: { site: string; token: string }) => {
+handle('canvas:listCourses', async (e, args: { site: string; token: string }) => {
   const site = normalizeSite(args.site)
   if (!site) return { ok: false, message: 'That is not a Canvas site address. It should look like yourschool.instructure.com' }
   if (!(await confirmCanvasHost(BrowserWindow.fromWebContents(e.sender), new URL(site).host))) {
@@ -400,7 +422,7 @@ ipcMain.handle('canvas:listCourses', async (e, args: { site: string; token: stri
 
 // ─── Picker item listing (for "choose specific items" on each extraction tool) ─
 
-ipcMain.handle(
+handle(
   'canvas:listItems',
   guarded(async (_e, args: { tool: PickerTool; courseUrl: string; token: string }) => {
     const parsed = parseCourseUrl(args.courseUrl)
@@ -417,16 +439,16 @@ ipcMain.handle(
 
 // ─── Google sign-in ───────────────────────────────────────────────────────────
 
-ipcMain.handle('google:signIn', (_e, options?: { useAnotherAccount?: boolean }) => signIn(options))
-ipcMain.handle('google:cancelSignIn', () => cancelSignIn())
-ipcMain.handle('google:status', () => getStatus())
+handle('google:signIn', (_e, options?: { useAnotherAccount?: boolean }) => signIn(options))
+handle('google:cancelSignIn', () => cancelSignIn())
+handle('google:status', () => getStatus())
 // Whether the stored sign-in still works, which 'status' does not say. See verifySignIn.
-ipcMain.handle('google:verify', () => verifySignIn())
-ipcMain.handle('google:signOut', () => signOut())
+handle('google:verify', () => verifySignIn())
+handle('google:signOut', () => signOut())
 
 // ─── Extract to Google Drive (build HTML → upload as Google Doc → open) ────────
 
-ipcMain.handle(
+handle(
   'canvas:exportToDrive',
   async (
     e,

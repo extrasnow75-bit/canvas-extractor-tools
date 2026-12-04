@@ -359,6 +359,9 @@ export async function handleComprehensiveBuild(
   try {
     progress?.(0, 4)
 
+    // 1 and 2 are independent of each other (only the Sheet needs both), so they run together.
+    // Either one failing leaves its document out and is reported, rather than stopping the Sheet.
+
     // 1. Quiz questions, then the id Google gave each quiz's heading.
     const quizIds = stored.data.tabs.map((t) => quizKeyOf(t)).filter((id): id is string => id != null)
     const quizLinks = new Map<string, string>()
@@ -366,31 +369,41 @@ export async function handleComprehensiveBuild(
     let quizzesName = ''
     let quizHeadings: HeadingLinks | null = null
     let rubricHeadings: HeadingLinks | null = null
-    if (quizIds.length > 0) {
-      const built = await buildQuizzesHtml(ref, new Set(quizIds), cancel, null, (shown, total) =>
-        scopeLine(QUIZZES, shown, total, partial),
-      )
+    const quizStep = async (): Promise<void> => {
+      if (quizIds.length === 0) return
+      let built: Awaited<ReturnType<typeof buildQuizzesHtml>>
+      try {
+        built = await buildQuizzesHtml(ref, new Set(quizIds), cancel, null, (shown, total) =>
+          scopeLine(QUIZZES, shown, total, partial),
+        )
+      } catch (err) {
+        if (isCancellation(err)) throw err
+        unfinished.push({ missing: 'the quiz questions document (Canvas did not return the quizzes)', error: err })
+        return
+      }
       throwIfCancelled(cancel)
-      if (built) {
-        quizzesName = linkedFileName(courseName, 'Quiz Questions', !!built.scope && isPartial(built.scope))
-        const doc = await uploadHtmlAsDoc(built.html, quizzesName)
-        quizzesLink = doc.webViewLink
-        try {
-          await assignHeadingIds(doc.id)
-        } catch (err) {
-          unfinished.push({ missing: 'the links to each heading in the quiz questions document', error: err })
-        }
-        try {
-          quizHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
-          for (const [id, url] of quizHeadings.links) quizLinks.set(id, url)
-        } catch (err) {
-          for (const q of built.order) quizLinks.set(q.id, doc.webViewLink)
-          unfinished.push({ missing: 'the links from the Sheet to each quiz’s heading (they open the quiz document instead)', error: err })
-        }
+      if (!built) return
+      quizzesName = linkedFileName(courseName, 'Quiz Questions', !!built.scope && isPartial(built.scope))
+      const doc = await uploadHtmlAsDoc(built.html, quizzesName)
+      quizzesLink = doc.webViewLink
+      try {
+        await assignHeadingIds(doc.id)
+      } catch (err) {
+        unfinished.push({ missing: 'the links to each heading in the quiz questions document', error: err })
+      }
+      try {
+        quizHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
+        for (const [id, url] of quizHeadings.links) quizLinks.set(id, url)
+      } catch (err) {
+        for (const q of built.order) quizLinks.set(q.id, doc.webViewLink)
+        unfinished.push({ missing: 'the links from the Sheet to each quiz’s heading (they open the quiz document instead)', error: err })
+      }
+      // A settings tab may know a New Quiz by another of its ids.
+      for (const q of built.order) {
+        const url = quizLinks.get(q.id)
+        if (url) for (const a of q.aliases) if (!quizLinks.has(a)) quizLinks.set(a, url)
       }
     }
-    progress?.(1, 4)
-    throwIfCancelled(cancel)
 
     // 2. Rubrics: every rubric in the course for a whole-course run, otherwise those attached to the
     // chosen items. Then each rubric heading's id, for the Link to Rubric rows.
@@ -400,31 +413,41 @@ export async function handleComprehensiveBuild(
     const rubricInfo = new Map<number, { title: string; uri?: string }>()
     let rubricsLink: string | undefined
     let rubricsName = ''
-    if (!rubricIds || rubricIds.size > 0) {
-      const built = await buildRubricsHtml(ref, rubricIds, cancel, null, (shown, total) =>
-        scopeLine(RUBRICS, shown, total, partial),
-      )
+    const rubricStep = async (): Promise<void> => {
+      if (rubricIds && rubricIds.size === 0) return
+      let built: Awaited<ReturnType<typeof buildRubricsHtml>>
+      try {
+        built = await buildRubricsHtml(ref, rubricIds, cancel, null, (shown, total) =>
+          scopeLine(RUBRICS, shown, total, partial),
+        )
+      } catch (err) {
+        if (isCancellation(err)) throw err
+        unfinished.push({ missing: 'the rubrics document (Canvas did not return the rubrics)', error: err })
+        return
+      }
       throwIfCancelled(cancel)
-      if (built) {
-        for (const r of built.order) rubricInfo.set(Number(r.id), { title: r.title })
-        rubricsName = linkedFileName(courseName, 'Rubrics', !!built.scope && isPartial(built.scope))
-        const doc = await uploadHtmlAsDoc(built.html, rubricsName)
-        rubricsLink = doc.webViewLink
-        try {
-          await assignHeadingIds(doc.id)
-        } catch (err) {
-          unfinished.push({ missing: 'the links to each heading in the rubrics document', error: err })
-        }
-        try {
-          rubricHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
-          for (const [id, url] of rubricHeadings.links) rubricInfo.get(Number(id))!.uri = url
-        } catch (err) {
-          for (const r of built.order) rubricInfo.get(Number(r.id))!.uri = doc.webViewLink
-          unfinished.push({ missing: 'the links from the Sheet to each rubric’s heading (they open the rubrics document instead)', error: err })
-        }
+      if (!built) return
+      for (const r of built.order) rubricInfo.set(Number(r.id), { title: r.title })
+      rubricsName = linkedFileName(courseName, 'Rubrics', !!built.scope && isPartial(built.scope))
+      const doc = await uploadHtmlAsDoc(built.html, rubricsName)
+      rubricsLink = doc.webViewLink
+      try {
+        await assignHeadingIds(doc.id)
+      } catch (err) {
+        unfinished.push({ missing: 'the links to each heading in the rubrics document', error: err })
+      }
+      try {
+        rubricHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
+        for (const [id, url] of rubricHeadings.links) rubricInfo.get(Number(id))!.uri = url
+      } catch (err) {
+        for (const r of built.order) rubricInfo.get(Number(r.id))!.uri = doc.webViewLink
+        unfinished.push({ missing: 'the links from the Sheet to each rubric’s heading (they open the rubrics document instead)', error: err })
       }
     }
-    progress?.(2, 4)
+
+    let stepsDone = 0
+    const counted = (step: () => Promise<void>) => step().then(() => progress?.(++stepsDone, 4))
+    await Promise.all([counted(quizStep), counted(rubricStep)])
     throwIfCancelled(cancel)
 
     // 3. The settings Sheet, one tab per reviewed tab.

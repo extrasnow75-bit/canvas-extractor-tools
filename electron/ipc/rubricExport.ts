@@ -344,8 +344,10 @@ export async function buildRubricsHtml(
   /** Each rubric's id and title, in the order its Heading 2 appears in the document. */
   order: Array<{ id: string; title: string }>
 } | null> {
-  const course = await canvasGetOne<CanvasCourse>(`/courses/${ref.courseId}`, ref)
-  const allList = await canvasGet<CanvasRubricFull>(`/courses/${ref.courseId}/rubrics`, ref)
+  const [course, allList] = await Promise.all([
+    canvasGetOne<CanvasCourse>(`/courses/${ref.courseId}`, ref),
+    canvasGet<CanvasRubricFull>(`/courses/${ref.courseId}/rubrics`, ref),
+  ])
   const list = selectedIds ? allList.filter((r) => selectedIds.has(String(r.id))) : allList
   if (list.length === 0) return null
 

@@ -10,7 +10,9 @@ export function chooseAccountThen(url: string): string {
 }
 
 /** The template quiz and rubric documents, copied into the account the person chooses. */
-const QUIZ_TEMPLATE_LINK = chooseAccountThen('https://docs.google.com/document/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/copy')
+// For now the updated draft of the Template Quiz (with the layouts the quiz extraction writes);
+// the original is 140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo.
+const QUIZ_TEMPLATE_LINK = chooseAccountThen('https://docs.google.com/document/d/1paArYgINZQW2fwsV5gFGH8bF7xUMbu4BvhbNIfzN77U/copy')
 const RUBRIC_TEMPLATE_LINK = chooseAccountThen('https://docs.google.com/document/d/1SLe2r_QUNrkU6Ovt7tWpH5V5woVhhdnPmkF6WxfVzbc/copy')/**
  * The five Boise State eCampus "Settings Table" tabs, transcribed from
  * "Template Settings Tables.xlsx" — one vertical label/value form per Canvas item type,

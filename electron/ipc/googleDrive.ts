@@ -1,6 +1,7 @@
 import { shell } from 'electron'
 import { getAccessToken } from './googleAuth'
 import { googleApiMessage, googleFetch } from './googleMessages'
+import { isAllowedExternalUrl } from './externalUrls'
 
 const UPLOAD_ENDPOINT =
   'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink'
@@ -43,6 +44,11 @@ export async function uploadHtmlAsDoc(
   return (await res.json()) as { id: string; webViewLink: string }
 }
 
+/**
+ * Open a Google file in the browser. The link comes from Google's own reply, but it still goes
+ * through the same https-and-known-host check as every other link the app opens.
+ */
 export async function openInBrowser(url: string): Promise<void> {
+  if (!isAllowedExternalUrl(url)) return
   await shell.openExternal(url)
 }

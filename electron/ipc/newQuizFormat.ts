@@ -180,7 +180,14 @@ function fillBlank(entry: NewQuizEntry, n: number): { question: string; answers:
     const name = `blank${i + 1}`
     if (choices.length > 0) {
       const right = str(scoredData.value)
-      return { name, answers: choices.map((c) => ({ text: text(c.item_body), star: str(c.id) === right })) }
+      return {
+        name,
+        answers: choices.map((c) => ({
+          text: text(c.item_body),
+          star: str(c.id) === right,
+          feedback: feedbackText(entry.answer_feedback?.[str(c.id)]) || undefined,
+        })),
+      }
     }
     const accepted = Array.isArray(scoredData.value)
       ? scoredData.value.map(str)
@@ -307,7 +314,11 @@ export function formatNewQuizQuestion(item: NewQuizItem, n: number): string[] {
     }
     case 'numeric': {
       out.push(...pointsAndType(points, TYPE.numeric), line(question))
-      for (const a of asArray(scoring.value).map(asObject)) out.push(...numericLines(numericRequirement(a)))
+      for (const a of asArray(scoring.value).map(asObject)) {
+        out.push(...numericLines(numericRequirement(a)))
+        const said = feedbackText(entry.answer_feedback?.[str(a.id)])
+        if (said) out.push(feedbackLine('Feedback for this answer:', said))
+      }
       break
     }
     case 'formula': {

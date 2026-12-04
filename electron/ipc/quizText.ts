@@ -5,19 +5,68 @@
 
 import { FONT, RED, escapeHtml } from './blueprintFormat'
 
-/** Canvas HTML as plain text, keeping its line breaks. */
+/** Named entities seen in Canvas question text; numeric ones (&#8217; &#x2019;) are decoded too. */
+const NAMED_ENTITIES: Record<string, string> = {
+  nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+  rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', sbquo: '‚', bdquo: '„',
+  ndash: '–', mdash: '—', hellip: '…', middot: '·', bull: '•', deg: '°',
+  copy: '©', reg: '®', trade: '™', sect: '§', para: '¶',
+  times: '×', divide: '÷', plusmn: '±', minus: '−', le: '≤', ge: '≥', ne: '≠', asymp: '≈',
+  frac12: '½', frac14: '¼', frac34: '¾', sup2: '²', sup3: '³', micro: 'µ',
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', theta: 'θ', lambda: 'λ', mu: 'μ', pi: 'π',
+  sigma: 'σ', omega: 'ω', Delta: 'Δ', Sigma: 'Σ', Omega: 'Ω',
+  aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', uuml: 'ü',
+  Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', Ntilde: 'Ñ', Uuml: 'Ü',
+  agrave: 'à', egrave: 'è', ccedil: 'ç', ouml: 'ö', auml: 'ä', szlig: 'ß', iexcl: '¡', iquest: '¿',
+  euro: '€', pound: '£', cent: '¢', yen: '¥', larr: '←', rarr: '→', uarr: '↑', darr: '↓',
+}
+
+/**
+ * Decode HTML entities in one pass, so an escaped `&amp;lt;` stays the text `&lt;` rather than
+ * becoming `<`. Unknown names and impossible code points are left as written.
+ */
+export function decodeHtmlEntities(text: string): string {
+  return text.replace(/&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]*));/g, (match, dec, hex, name) => {
+    if (name) return NAMED_ENTITIES[name] ?? NAMED_ENTITIES[name.toLowerCase()] ?? match
+    const code = dec ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16)
+    if (!Number.isFinite(code) || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return match
+    if (code === 160) return ' '
+    if (code < 32 && code !== 9 && code !== 10) return match
+    return String.fromCodePoint(code)
+  })
+}
+
+function attr(tag: string, name: string): string {
+  const m = tag.match(new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, 'i'))
+  return m ? decodeHtmlEntities(m[2] ?? m[3] ?? '').trim() : ''
+}
+
+/**
+ * An image as text. Canvas equation images keep their LaTeX in the alt text (or
+ * data-equation-content), so a math question keeps its formula; other images are marked so the
+ * person building the quiz knows one belongs there.
+ */
+function imageAsText(tag: string): string {
+  const isEquation = /class\s*=\s*["'][^"']*equation_image/i.test(tag) || /data-equation-content/i.test(tag)
+  if (isEquation) {
+    const latex = attr(tag, 'data-equation-content') || attr(tag, 'alt').replace(/^LaTeX:\s*/i, '')
+    return latex ? ` [equation: ${latex}] ` : ' [equation] '
+  }
+  const alt = attr(tag, 'alt')
+  return alt ? ` [image: ${alt}] ` : ' [image] '
+}
+
+/** Canvas HTML as plain text, keeping its line breaks, equations and a mark where an image was. */
 export function stripHtml(html: string): string {
-  return html
+  const text = html
+    .replace(/<img\b[^>]*>/gi, (tag) => imageAsText(tag))
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
     .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&#x27;|&rsquo;|&lsquo;/g, "'")
-    .replace(/&ldquo;|&rdquo;/g, '"')
-    .replace(/&amp;/g, '&')
+  return decodeHtmlEntities(text)
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ +\n/g, '\n')
+    .replace(/\n +/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }

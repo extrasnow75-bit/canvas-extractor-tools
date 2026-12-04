@@ -62,6 +62,8 @@ export interface PickerItem {
  */
 export interface CancelToken {
   cancelled: boolean
+  /** Aborted on Stop, so a Canvas request that is still waiting ends at once. */
+  abort?: AbortController
 }
 
 /**
@@ -86,7 +88,7 @@ const activeJobs = new Map<string, CancelToken>()
 
 export function beginJob(jobId?: string): CancelToken | null {
   if (!jobId) return null
-  const token: CancelToken = { cancelled: false }
+  const token: CancelToken = { cancelled: false, abort: new AbortController() }
   activeJobs.set(jobId, token)
   return token
 }
@@ -100,6 +102,7 @@ export function cancelJob(jobId: string): boolean {
   const token = activeJobs.get(jobId)
   if (!token) return false
   token.cancelled = true
+  token.abort?.abort()
   return true
 }
 
@@ -268,6 +271,20 @@ const REQUEST_TIMEOUT_MS = 30000
 /** Retries for a request that never completed, as opposed to one Canvas actively refused. */
 const NETWORK_RETRY_BACKOFF_MS = [1000, 3000]
 
+/** Canvas briefly unavailable (a gateway or restart hiccup): worth the same short retries. */
+const TRANSIENT_STATUSES = new Set([502, 503, 504])
+
+/** The longest a Retry-After header is allowed to make the app wait for one request. */
+const MAX_RETRY_AFTER_MS = 60_000
+
+/** Canvas's Retry-After, in milliseconds, when it sends one in seconds. */
+function retryAfterMs(header: string | null): number | null {
+  if (!header) return null
+  const seconds = Number(header)
+  if (!Number.isFinite(seconds) || seconds < 0) return null
+  return Math.min(seconds * 1000, MAX_RETRY_AFTER_MS)
+}
+
 /**
  * True when a response is Canvas throttling us rather than refusing us.
  *
@@ -278,6 +295,8 @@ const NETWORK_RETRY_BACKOFF_MS = [1000, 3000]
  * and the remaining-quota header, either of which is conclusive.
  */
 function isRateLimited(status: number, body: string, remaining: string | null): boolean {
+  // Some Canvas instances (and the proxies in front of them) do send a real 429.
+  if (status === 429) return true
   if (status !== 403) return false
   if (/rate limit/i.test(body)) return true
   const left = remaining === null ? NaN : Number(remaining)
@@ -322,9 +341,13 @@ async function canvasFetch(url: string, ref: CourseRef): Promise<FetchResponseLi
           Authorization: `Bearer ${ref.token}`,
           Accept: 'application/json',
         },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: ref.cancel?.abort
+          ? AbortSignal.any([AbortSignal.timeout(REQUEST_TIMEOUT_MS), ref.cancel.abort.signal])
+          : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
     } catch (err) {
+      // Stop pressed while this request was waiting.
+      throwIfCancelled(ref.cancel)
       // Without a timeout a single stalled connection — dropped VPN, flaky campus wifi —
       // hung the whole extraction permanently, and Stop could not rescue it: cancellation is
       // only checked between requests, so a fetch that never settles is never interrupted.
@@ -349,7 +372,13 @@ async function canvasFetch(url: string, ref: CourseRef): Promise<FetchResponseLi
     )
 
     if (throttled && attempt < RATE_LIMIT_BACKOFF_MS.length) {
-      await sleepCancellable(RATE_LIMIT_BACKOFF_MS[attempt], ref.cancel)
+      const asked = retryAfterMs(response.headers.get('retry-after'))
+      await sleepCancellable(Math.max(RATE_LIMIT_BACKOFF_MS[attempt], asked ?? 0), ref.cancel)
+      continue
+    }
+
+    if (TRANSIENT_STATUSES.has(response.status) && attempt < NETWORK_RETRY_BACKOFF_MS.length) {
+      await sleepCancellable(NETWORK_RETRY_BACKOFF_MS[attempt], ref.cancel)
       continue
     }
 

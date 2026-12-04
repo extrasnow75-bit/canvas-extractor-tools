@@ -454,18 +454,18 @@ export async function buildContentHtml(
   /** Linked extraction only: the line saying how much of the course this document holds. */
   scope?: string,
 ): Promise<{ html: string; courseName: string; moduleCount: number }> {
-  const course = await canvasGetOne<CanvasCourse>(
-    `/courses/${ref.courseId}?include[]=syllabus_body`,
-    ref,
-  )
+  // One cache for the whole extraction, so an icon used on twenty pages is fetched once.
+  const files: FileNameCache = new Map()
+  // Independent reads, so they go together.
+  const [course] = await Promise.all([
+    canvasGetOne<CanvasCourse>(`/courses/${ref.courseId}?include[]=syllabus_body`, ref),
+    seedFileNames(ref, files),
+  ])
 
   const parts: string[] = []
   // Positions of the due-date headers, so the bodies on either side can have a colliding
   // template divider trimmed once the document is assembled.
   const dueHeaderIndices: number[] = []
-  // One cache for the whole extraction, so an icon used on twenty pages is fetched once.
-  const files: FileNameCache = new Map()
-  await seedFileNames(ref, files)
   parts.push(`<h1 style="font-family:${FONT};">${escapeHtml(course.name)}</h1>`)
   {
     const url = escapeHtml(`${ref.baseUrl}/courses/${ref.courseId}`)
@@ -480,7 +480,9 @@ export async function buildContentHtml(
     try {
       const fp = await canvasGetOne<CanvasPage>(`/courses/${ref.courseId}/front_page`, ref)
       parts.push(await formatBody(fp.body, ref, files))
-    } catch {
+    } catch (err) {
+      // Stop must still stop; anything else (most often a course with no front page) is noted.
+      if (isCancellation(err)) throw err
       parts.push('<p>No front page found.</p>')
     }
   }
