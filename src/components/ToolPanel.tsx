@@ -460,6 +460,19 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
         className="m-0 p-0 border-0 min-w-0 [&:disabled_button]:opacity-50 [&:disabled_button]:cursor-not-allowed"
       >
         <legend className="sr-only">Extraction and export tools</legend>
+      <h2 className="text-[12px] text-gray-700 uppercase tracking-wide font-black px-1 pt-1 pb-3">Try it: Linked extraction (beta)</h2>
+      <div className="space-y-3">
+        {/* Still being tested: the content, settings, quiz and rubric extractions as linked Google files. */}
+        <ComprehensiveTile
+          key={`comprehensive-${resetKey}`}
+          courseUrl={courseUrl.trim()}
+          token={token}
+          googleReady={googleReady}
+          onStatusChange={handleStatusChange}
+        />
+      </div>
+
+      <h2 className="text-[12px] text-gray-700 uppercase tracking-wide font-black px-1 pt-5 pb-3">Individual tools</h2>
       <div className="space-y-3">
         {TOOLS.map((t) => (
           <ToolTile
@@ -505,17 +518,6 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
         />
       </div>
 
-      <h2 className="text-[12px] text-gray-700 uppercase tracking-wide font-black px-1 pt-5 pb-3">Try it: Linked extraction (beta)</h2>
-      <div className="space-y-3">
-        {/* Still being tested: the content, settings, quiz and rubric extractions as linked Google files. */}
-        <ComprehensiveTile
-          key={`comprehensive-${resetKey}`}
-          courseUrl={courseUrl.trim()}
-          token={token}
-          googleReady={googleReady}
-          onStatusChange={handleStatusChange}
-        />
-      </div>
       </fieldset>
     </div>
   )
