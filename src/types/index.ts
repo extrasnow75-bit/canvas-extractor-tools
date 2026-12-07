@@ -195,7 +195,7 @@ export interface CourseChoice {
   id: string
   name: string
   code: string
-  role: 'teacher' | 'ta' | 'designer'
+  role: 'teacher' | 'ta' | 'designer' | 'admin'
   /** The role's name in Canvas, for the badge (a custom role such as "Course Administrator" is not "Teacher"). */
   roleLabel: string
   term: string
@@ -205,7 +205,7 @@ export interface CourseChoice {
 }
 
 export type ListCoursesResult =
-  | { ok: true; site: string; courses: CourseChoice[] }
+  | { ok: true; site: string; courses: CourseChoice[]; truncated?: boolean }
   | { ok: false; message: string }
 
 export type ListModulesResult =

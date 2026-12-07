@@ -4,11 +4,12 @@ import { ErrorDetails, ErrorText } from './ErrorText'
 import type { CourseChoice } from '../types'
 import { countCourses, NO_TERM_GROUP, siteHost, visibleGroups } from './courseFilter'
 
-const ROLE_LABEL = { teacher: 'Teacher', ta: 'TA', designer: 'Designer' } as const
+const ROLE_LABEL = { teacher: 'Teacher', ta: 'TA', designer: 'Designer', admin: 'Admin' } as const
 const ROLE_STYLE = {
   teacher: 'bg-indigo-100 text-indigo-900',
   ta: 'bg-amber-100 text-amber-900',
   designer: 'bg-green-100 text-green-900',
+  admin: 'bg-purple-100 text-purple-900',
 } as const
 
 interface Props {
@@ -29,6 +30,7 @@ export function CoursePicker({ token, defaultSite, onChoose }: Props) {
   const [editingSite, setEditingSite] = useState(false)
   const [siteInput, setSiteInput] = useState('')
   const [courses, setCourses] = useState<CourseChoice[] | null>(null)
+  const [truncated, setTruncated] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -57,6 +59,7 @@ export function CoursePicker({ token, defaultSite, onChoose }: Props) {
       if (res.ok) {
         setSite(res.site)
         setCourses(res.courses)
+        setTruncated(res.truncated === true)
       } else setError(res.message)
     } catch (err) {
       if (mine === latest.current) setError(err instanceof Error ? err.message : 'Could not load your courses.')
@@ -179,7 +182,7 @@ export function CoursePicker({ token, defaultSite, onChoose }: Props) {
             {courses && shown === 0 && (
               <p className="p-3.5 text-[13px] text-gray-700">
                 {courses.length === 0
-                  ? 'No courses were found where you are a teacher, TA or designer on this site. Check the site above, or paste a course address.'
+                  ? 'No courses were found where you are a teacher, TA, designer or account admin on this site. Check the site above, or paste a course address.'
                   : 'No courses match. Try fewer words.'}
               </p>
             )}
@@ -222,7 +225,7 @@ export function CoursePicker({ token, defaultSite, onChoose }: Props) {
       )}
       <p className="text-xs text-gray-600 mt-2.5" role="status" aria-live="polite">
         {open && courses
-          ? `Showing ${shown} course${shown === 1 ? '' : 's'} where you are a teacher, TA or designer. Student courses are not listed.`
+          ? `Showing ${shown} course${shown === 1 ? '' : 's'} where you are a teacher, TA, designer or account admin. Student courses are not listed.${truncated ? ' You administer more courses than fit in this list. What to do: if a course is missing, paste its address in the box instead.' : ''}`
           : ''}
       </p>
     </div>

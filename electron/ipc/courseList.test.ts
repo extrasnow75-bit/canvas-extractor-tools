@@ -97,3 +97,16 @@ describe('role names on the badge', () => {
     expect(list[0]).toMatchObject({ role: 'teacher', roleLabel: 'Course Administrator' })
   })
 })
+
+describe('courses in accounts the person administers', () => {
+  it('adds them with an Admin badge, without repeating a course they are enrolled in', () => {
+    const list = chooseCourses([course(1)], NOW, [course(1, { enrollments: [] }), course(2, { enrollments: [] })])
+    expect(list.map((c) => [c.id, c.role, c.roleLabel])).toEqual([
+      ['1', 'teacher', 'Teacher'],
+      ['2', 'admin', 'Admin'],
+    ])
+  })
+  it('leaves the list as it was for someone who administers nothing', () => {
+    expect(chooseCourses([course(1)], NOW, [])).toEqual(chooseCourses([course(1)], NOW))
+  })
+})

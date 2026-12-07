@@ -425,7 +425,7 @@ handle('canvas:listCourses', async (e, args: { site: string; token: string }) =>
     return { ok: false, message: 'Cancelled, so your Canvas token was not sent to that site and no courses were loaded. What to do: if that is your school’s Canvas, try again and choose to send it.' }
   }
   try {
-    return { ok: true, site, courses: await listMyCourses(site, args.token) }
+    return { ok: true, site, ...(await listMyCourses(site, args.token)) }
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : 'Could not load your courses.' }
   }

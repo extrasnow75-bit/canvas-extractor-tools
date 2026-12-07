@@ -7,7 +7,8 @@
  */
 import { canvasGet, isAllowedCanvasHost, type CourseRef } from './canvasUtils'
 
-export type CourseRole = 'teacher' | 'ta' | 'designer'
+/** 'admin' is someone who administers the Canvas account the course sits in, with no enrollment in it. */
+export type CourseRole = 'teacher' | 'ta' | 'designer' | 'admin'
 
 export interface CourseChoice {
   id: string
@@ -52,7 +53,7 @@ export function roleOf(type: string | undefined): CourseRole | null {
   return null
 }
 
-const BUILT_IN_LABEL: Record<CourseRole, string> = { teacher: 'Teacher', ta: 'TA', designer: 'Designer' }
+const BUILT_IN_LABEL: Record<CourseRole, string> = { teacher: 'Teacher', ta: 'TA', designer: 'Designer', admin: 'Admin' }
 
 /**
  * The words for the badge. Canvas builds a custom role (Course Administrator, Lead Designer…) on
@@ -74,14 +75,17 @@ export function roleLabelOf(enrollments: Array<{ type?: string; role?: string }>
 
 const PRIORITY: CourseRole[] = ['teacher', 'designer', 'ta']
 
-/** Reduces Canvas's course records to the ones to offer, newest term first, then by name. */
-export function chooseCourses(raw: RawCourse[], now = new Date()): CourseChoice[] {
+/**
+ * Reduces Canvas's course records to the ones to offer, newest term first, then by name.
+ *
+ * `adminRaw` is the courses of accounts the person administers. An account admin usually has no
+ * enrollment, so these never appear in their own course list; any not already listed there are
+ * added with the 'admin' role. A course the person is also enrolled in keeps the enrollment role.
+ */
+export function chooseCourses(raw: RawCourse[], now = new Date(), adminRaw: RawCourse[] = []): CourseChoice[] {
   const seen = new Set<number>()
   const out: CourseChoice[] = []
-  for (const c of raw) {
-    if (seen.has(c.id)) continue
-    const roles = (c.enrollments ?? []).map((e) => roleOf(e.type)).filter((r): r is CourseRole => r !== null)
-    if (roles.length === 0) continue
+  const add = (c: RawCourse, role: CourseRole, roleLabel: string) => {
     seen.add(c.id)
     const real = isRealTerm(c.term?.name)
     const endAt = real ? (c.term?.end_at ?? c.end_at ?? null) : null
@@ -89,14 +93,23 @@ export function chooseCourses(raw: RawCourse[], now = new Date()): CourseChoice[
       id: String(c.id),
       name: c.name?.trim() || `Course ${c.id}`,
       code: c.course_code?.trim() ?? '',
-      role: PRIORITY.find((p) => roles.includes(p)) as CourseRole,
-      roleLabel: roleLabelOf(c.enrollments ?? []),
+      role,
+      roleLabel,
       term: real ? (c.term?.name as string).trim() : NO_TERM,
       termStart: real ? (c.term?.start_at ?? null) : null,
       // A course with no term is never "ended": masters stay in use, and the group is not labelled by it.
       ended: real && (c.workflow_state === 'completed' || (endAt !== null && Date.parse(endAt) < now.getTime())),
       blueprint: c.blueprint === true,
     })
+  }
+  for (const c of raw) {
+    if (seen.has(c.id)) continue
+    const roles = (c.enrollments ?? []).map((e) => roleOf(e.type)).filter((r): r is CourseRole => r !== null)
+    if (roles.length === 0) continue
+    add(c, PRIORITY.find((p) => roles.includes(p)) as CourseRole, roleLabelOf(c.enrollments ?? []))
+  }
+  for (const c of adminRaw) {
+    if (!seen.has(c.id)) add(c, 'admin', BUILT_IN_LABEL.admin)
   }
   return out.sort((a, b) => {
     // Masters and templates first, by name: for a designer they are the courses opened most.
@@ -127,8 +140,17 @@ export function normalizeSite(input: string): string | null {
 
 const QUERY = 'include[]=term&state[]=available&state[]=unpublished'
 
-/** Fetches the person's courses from one Canvas site. Past courses take a second request. */
-export async function listMyCourses(baseUrl: string, token: string): Promise<CourseChoice[]> {
+/** Pages (100 courses each) read across all the accounts a person administers. */
+const ADMIN_COURSE_PAGES = 30
+
+/**
+ * Fetches the person's courses from one Canvas site. Past courses take a second request, and
+ * accounts they administer a few more. `truncated` is true when an admin's list was cut short.
+ */
+export async function listMyCourses(
+  baseUrl: string,
+  token: string,
+): Promise<{ courses: CourseChoice[]; truncated: boolean }> {
   const ref: CourseRef = { baseUrl, courseId: '', token }
   const current = await canvasGet<RawCourse>(`/courses?${QUERY}`, ref)
   let past: RawCourse[] = []
@@ -137,5 +159,27 @@ export async function listMyCourses(baseUrl: string, token: string): Promise<Cou
   } catch {
     // The current list is still useful if the past one fails.
   }
-  return chooseCourses([...current, ...past])
+
+  // Account admins have no enrollment in the courses they manage, so those never show up above.
+  // Canvas lists accounts only for people who can manage them; for everyone else this is empty.
+  // A failure here leaves the enrolled courses in place rather than failing the whole list.
+  let adminCourses: RawCourse[] = []
+  let truncated = false
+  try {
+    const accounts = await canvasGet<{ id: number }>('/accounts', ref, 100, 5)
+    for (const account of accounts) {
+      const room = ADMIN_COURSE_PAGES - Math.floor(adminCourses.length / 100)
+      if (room <= 0) {
+        truncated = true
+        break
+      }
+      const got = await canvasGet<RawCourse>(`/accounts/${account.id}/courses?${QUERY}`, ref, 100, room)
+      adminCourses.push(...got)
+      // Filling every page allowed means there may be more behind it.
+      if (got.length >= room * 100) truncated = true
+    }
+  } catch {
+    adminCourses = []
+  }
+  return { courses: chooseCourses([...current, ...past], new Date(), adminCourses), truncated }
 }

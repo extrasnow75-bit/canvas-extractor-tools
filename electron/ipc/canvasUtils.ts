@@ -411,8 +411,10 @@ export async function canvasGet<T>(
   path: string,
   ref: CourseRef,
   perPage = 100,
+  /** Stop quietly after this many pages. All pages when omitted. */
+  maxPages = Infinity,
 ): Promise<T[]> {
-  return remembered(ref, `list ${perPage} ${path}`, () => fetchAllPages<T>(path, ref, perPage))
+  return remembered(ref, `list ${perPage} ${maxPages} ${path}`, () => fetchAllPages<T>(path, ref, perPage, '/api/v1', maxPages))
 }
 
 /**
@@ -426,13 +428,13 @@ export async function quizApiGet<T>(path: string, ref: CourseRef, perPage = 100)
   return remembered(ref, `quiz ${perPage} ${path}`, () => fetchAllPages<T>(path, ref, perPage, '/api/quiz/v1'))
 }
 
-async function fetchAllPages<T>(path: string, ref: CourseRef, perPage: number, prefix = '/api/v1'): Promise<T[]> {
+async function fetchAllPages<T>(path: string, ref: CourseRef, perPage: number, prefix = '/api/v1', maxPages = Infinity): Promise<T[]> {
   const all: T[] = []
   let url: string | null =
     `${ref.baseUrl}${prefix}${path}${path.includes('?') ? '&' : '?'}per_page=${perPage}`
 
   let pages = 0
-  while (url) {
+  while (url && pages < maxPages) {
     // A site that keeps answering with another "next" page would otherwise run until memory ran out.
     if (++pages > MAX_PAGES) {
       throw new Error(
