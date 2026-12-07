@@ -10,6 +10,8 @@ import {
   RED,
   SETTINGS_TAB_PHRASE,
   toolLabel,
+  subHeader,
+  dueHeader,
 } from './blueprintFormat'
 
 /** The Canvas tool line, as the Blueprint template draws it: the tool name, then "; Link to settings tab". */
@@ -300,5 +302,22 @@ describe('due header display marker', () => {
     expect(dueHeader('Due by Sunday', false, true)).toContain('[Text Header in Canvas]')
     expect(dueHeader('Due by Sunday', false, false)).toContain('[Unpublished Text Header in Canvas]')
     expect(dueHeader('Due by Sunday', false)).not.toContain('Text Header in Canvas')
+  })
+})
+
+describe('section headings (text headers that are not "Due by")', () => {
+  it('are drawn like a due header: bold 15pt, blue rules, display marker, in #0000e7', () => {
+    const html = subHeader('Readings and Multimedia', true, true)
+    expect(html).toMatch(/^<h3 /)
+    expect(html).toContain('font-weight:bold;color:#0000e7;border-top:1.5pt solid #0000e7;border-bottom:1.5pt solid #0000e7;')
+    expect(html.replace(/<[^>]+>/g, '')).toBe('Readings and Multimedia [Text Header in Canvas]')
+  })
+  it('say when the header is unpublished, and leave the rules to Docs on the Drive path', () => {
+    const html = subHeader('Readings', false, false)
+    expect(html).not.toContain('border-top')
+    expect(html).toContain('[Unpublished Text Header in Canvas]')
+  })
+  it('differ from a due header only in the text colour', () => {
+    expect(dueHeader('X', true, true).replace('#0033a0', '#0000e7').replace('#0033a0', '#0000e7')).toBe(subHeader('X', true, true))
   })
 })

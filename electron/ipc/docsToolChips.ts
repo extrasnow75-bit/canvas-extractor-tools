@@ -87,16 +87,16 @@ export const HEADER_OPTIONS = [
 ] as const
 export const HEADER_DEFINITION_ID = 'kix.headerdisplay'
 export const HEADER_DEFINITION_TITLE = 'Text Header Display'
-/** The template's chip: 11pt italic, in the due header's blue. */
+/** The template's chip: 11pt italic. Its colour is the chosen option's: red on pink for the red choices. */
 const HEADER_CHIP_STYLE = {
   textStyle: {
     italic: true,
     bold: false,
     fontSize: { magnitude: 11, unit: 'PT' },
-    foregroundColor: { color: { rgbColor: { red: 0, green: 0.2, blue: 0.627451 } } },
   },
-  fields: 'italic,bold,fontSize,foregroundColor',
+  fields: 'italic,bold,fontSize',
 }
+const PINK = { red: 0.988235, green: 0.909804, blue: 0.901961 }
 /**
  * The Blueprint's "Select Day" list, the chip after "Due by" in each due header. The extraction
  * picks the day the Canvas header names; "Select Day" is the template's unset choice.
@@ -227,7 +227,7 @@ export function headerDefinitionRequest(): Record<string, unknown> {
             optionId: o.optionId,
             displayValue: o.name,
             textStyle: {
-              backgroundColor: { color: { rgbColor: GREY_A } },
+              backgroundColor: { color: { rgbColor: o.red ? PINK : GREY_A } },
               ...(o.red ? { foregroundColor: { color: { rgbColor: RED } } } : {}),
             },
           })),

@@ -330,7 +330,7 @@ async function renderModuleItem(
     case 'SubHeader':
       return isDueHeader(item.title)
         ? { parts: [dueHeader(item.title, cssBorders, item.published !== false)], isDueHeader: true }
-        : { parts: [subHeader(item.title)] }
+        : { parts: [subHeader(item.title, cssBorders, item.published !== false)] }
     default:
       return {
         parts: [

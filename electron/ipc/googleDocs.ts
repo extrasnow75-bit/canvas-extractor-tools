@@ -42,8 +42,15 @@ const DUE_RE = /^due\s+by\b/i
  */
 function isDueParagraph(text: string, namedStyleType?: string): boolean {
   if (namedStyleType !== 'HEADING_3') return false
-  return DUE_RE.test(text.trim().replace(LEADING_DECOR_RE, ''))
+  return DUE_RE.test(text.trim().replace(LEADING_DECOR_RE, '')) || SECTION_HEADER_RE.test(text.trim())
 }
+
+/**
+ * A section heading (any other Canvas text header) gets the same rules. It is told apart from a
+ * Heading 3 inside a page by the "[Text Header in Canvas]" marker the app puts at its end, which
+ * is still text when this pass runs (the chip pass comes after).
+ */
+const SECTION_HEADER_RE = /\[(?:Unpublished )?Text Header in Canvas\]$/
 
 // Code.gs:601 — #0000e7 expressed as rgb(0, 0, 0.90588), 1.5pt wide, 2pt padding, solid.
 const BLUE_BORDER = {
@@ -62,7 +69,7 @@ interface DocsElement {
   }
 }
 
-/** Returns how many due-by headers were bordered. */
+/** Returns how many due-by headers and section headings were bordered. */
 export async function applyDueHeaderBorders(documentId: string): Promise<number> {
   const accessToken = await getAccessToken()
 

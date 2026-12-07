@@ -265,22 +265,37 @@ export function isDueHeader(title: string): boolean {
  * the only thing drawing the rules.
  */
 export function dueHeader(title: string, cssBorders = true, published?: boolean): string {
+  return textHeader(title, DEEP_BLUE, cssBorders, published)
+}
+
+/**
+ * A Canvas text header that is not a "Due by" header: a section heading inside a module, such as
+ * "Readings and Multimedia". Drawn like a due header (Heading 3, Arial 15pt bold, blue rules above
+ * and below, the "Display header as:" chip) but with no day chip, and in the rules' brighter blue,
+ * as the Blueprint documents show it.
+ */
+export function subHeader(title: string, cssBorders = true, published?: boolean): string {
+  return textHeader(title, BORDER_BLUE, cssBorders, published)
+}
+
+function textHeader(title: string, color: string, cssBorders: boolean, published?: boolean): string {
   const borders = cssBorders
     ? `border-top:1.5pt solid ${BORDER_BLUE};border-bottom:1.5pt solid ${BORDER_BLUE};` +
       'padding-top:2pt;padding-bottom:2pt;'
     : ''
   // "Display header as:" — published or not, as the Text Header is in Canvas. In a Google Doc
-  // this marker becomes the Blueprint's dropdown chip (see docsToolChips.ts).
+  // this marker becomes the Blueprint's dropdown chip (see docsToolChips.ts); in an .html file
+  // it stays as red text.
   const display =
     published === undefined
       ? ''
-      : ` <span style="font-family:${FONT};font-size:11pt;font-style:italic;font-weight:normal;color:${DEEP_BLUE};">` +
+      : ` <span style="font-family:${FONT};font-size:11pt;font-style:italic;font-weight:normal;color:#ff0000;">` +
         `${escapeHtml(headerDisplayMarker(published))}</span>`
   return (
-    `<h3 style="${NO_INDENT}font-family:${FONT};font-size:15pt;font-weight:bold;color:${DEEP_BLUE};` +
+    `<h3 style="${NO_INDENT}font-family:${FONT};font-size:15pt;font-weight:bold;color:${color};` +
     borders +
     '">' +
-    `<span style="font-family:${FONT};font-size:15pt;font-weight:bold;color:${DEEP_BLUE};">${escapeHtml(title)}</span>` +
+    `<span style="font-family:${FONT};font-size:15pt;font-weight:bold;color:${color};">${escapeHtml(title)}</span>` +
     display +
     '</h3>'
   )
@@ -293,15 +308,6 @@ export const HEADER_DISPLAY_UNPUBLISHED = 'Unpublished Text Header in Canvas'
 /** The text a due header carries until it becomes the dropdown chip: "[Text Header in Canvas]". */
 export function headerDisplayMarker(published: boolean): string {
   return `[${published ? HEADER_DISPLAY_PUBLISHED : HEADER_DISPLAY_UNPUBLISHED}]`
-}
-
-/** Non-due Canvas text header (SubHeader) — blue H3, 15pt. */
-export function subHeader(title: string): string {
-  return (
-    `<h3 style="${NO_INDENT}font-family:${FONT};font-size:15pt;color:${BORDER_BLUE};">` +
-    `<span style="font-family:${FONT};font-size:15pt;color:${BORDER_BLUE};">${escapeHtml(title)}</span>` +
-    '</h3>'
-  )
 }
 
 /**
