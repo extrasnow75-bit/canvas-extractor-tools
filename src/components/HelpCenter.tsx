@@ -451,8 +451,8 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion, openSec
                 document. Tab names leave out activity numbers, which change while a course is built: an item in a numbered
                 module is named for the module and its type (“Module 1 Quiz”, with A, B and so on when a module has more than
                 one), and any other item keeps its title. Each settings tab’s name starts with its type’s letters (A for assignment, D for discussion, CQ
-                for Classic Quiz, NQ for New Quiz), and the tabs are coloured by type too: course settings black, assignments
-                red, discussions blue and quizzes yellow. The Extraction Info tab repeats the key. The last four tabs, in grey,
+                for Classic Quiz, NQ for New Quiz), and the tabs are coloured by type too: assignments blue,
+                discussions green and quizzes red, as in the template. The Extraction Info tab repeats the key. The last four tabs, in grey,
                 are blank templates for an assignment, a discussion, a Classic Quiz and a New Quiz.
               </p>
               <p className="text-sm text-gray-600">
