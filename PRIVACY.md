@@ -23,7 +23,7 @@ Canvas Extractor Tools is a desktop app. It runs on your own computer and copies
 - `drive.file`: to create files in your Google Drive and to open only the files the app itself created. The app cannot see any other file in your Drive.
 - `openid`, `email` and `profile`: to show your name, email address and picture in the app so you can see which account is signed in.
 
-The app also edits the Google Docs it created, for example to turn the Canvas tool names and icon labels into dropdown menus, to start modules on a new page and to draw the blue lines above and below "Due by" headings. It does not open or edit any other document.
+The app also edits the Google Docs it created, for example to turn the Canvas tool names, icon labels and the day and display choice in each "Due by" heading into dropdown menus, to start modules on a new page and to draw the blue lines above and below "Due by" headings. It does not open or edit any other document.
 
 Your Google sign-in is stored on your computer, encrypted with your operating system's secure storage. You can sign out in the app at any time, and you can remove the app's access in your Google Account settings under "Third-party apps & services".
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { planToolChips, TOOL_OPTIONS, TOOL_DEFINITION_ID, definitionRequest, iconDefinitionRequest, ICON_OPTIONS, ICON_DEFINITION_ID, ChipElement } from './docsToolChips'
+import { planToolChips, TOOL_OPTIONS, TOOL_DEFINITION_ID, definitionRequest, iconDefinitionRequest, ICON_OPTIONS, ICON_DEFINITION_ID, ChipElement, DAY_OPTIONS, DAY_DEFINITION_ID } from './docsToolChips'
 
 const line = (start: number, text: string): ChipElement => ({
   startIndex: start,
@@ -160,7 +160,8 @@ describe('the "Display header as:" chip on due headers', () => {
       ],
     },
   })
-  const title = 'Due by Sunday at 11:59 p.m. Mountain Time'
+  // No weekday, so only the display chip is made here; the day chip has its own tests below.
+  const title = 'Due by end of Week 2 at 11:59 p.m. Mountain Time'
 
   it('turns the marker into the template chip, with two tabs before it', () => {
     const { requests, chips } = planToolChips([header(10, title, ' [Text Header in Canvas]')])
@@ -186,5 +187,51 @@ describe('the "Display header as:" chip on due headers', () => {
 
   it('ignores the words outside a Heading 3', () => {
     expect(planToolChips([header(10, title, ' [Text Header in Canvas]', 'NORMAL_TEXT')]).chips).toBe(0)
+  })
+})
+
+describe('the "Select Day" chip on due headers', () => {
+  const header = (start: number, text: string, style = 'HEADING_3'): ChipElement => ({
+    startIndex: start,
+    endIndex: start + text.length + 1,
+    paragraph: { paragraphStyle: { namedStyleType: style }, elements: [{ startIndex: start, textRun: { content: `${text}\n` } }] },
+  })
+
+  it('swaps the day for the chip and keeps the Canvas wording around it', () => {
+    const { requests, chips } = planToolChips([header(10, 'Due by Tuesday at 11:59 p.m. Mountain Time')])
+    expect(chips).toBe(1)
+    const def = (requests[0] as { createDropdownDefinition: { dropdownDefinition: { dropdownDefinitionId: string; dropdownDefinitionProperties: { title: string; options: Array<{ displayValue: string }> } } } }).createDropdownDefinition.dropdownDefinition
+    expect(def.dropdownDefinitionId).toBe(DAY_DEFINITION_ID)
+    expect(def.dropdownDefinitionProperties.options.map((o) => o.displayValue)).toEqual([
+      'Select Day', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+    ])
+    const start = 10 + 'Due by '.length
+    expect(requests.slice(1, 3)).toEqual([
+      { deleteContentRange: { range: { startIndex: start, endIndex: start + 'Tuesday'.length } } },
+      { insertDropdown: { location: { index: start }, dropdownDefinitionId: DAY_DEFINITION_ID, selectedOptionId: 'dropdownItem.dy-tuesday' } },
+    ])
+  })
+
+  it('makes both chips on one header, the later one first', () => {
+    const text = 'Due by Thursday at 11:59 p.m. Mountain Time [Unpublished Text Header in Canvas]'
+    const { requests, chips } = planToolChips([header(10, text)])
+    expect(chips).toBe(2)
+    const inserts = requests.filter((r) => 'insertDropdown' in r).map((r) => (r as { insertDropdown: { selectedOptionId: string } }).insertDropdown.selectedOptionId)
+    expect(inserts).toEqual(['dropdownItem.hd-unpub', 'dropdownItem.dy-thursday'])
+  })
+
+  it('reads past leading emoji and any letter case', () => {
+    expect(JSON.stringify(planToolChips([header(10, '⬇️ due by SUNDAY, 11:59 PM MT')]).requests)).toContain('dropdownItem.dy-sunday')
+  })
+
+  it('leaves headers without exactly one day after "Due by" as Canvas wrote them', () => {
+    for (const text of ['Due by Wednesday and Sunday', 'Due by end of Week 2', 'Readings for Monday', 'Due by 11:59 p.m. Friday']) {
+      expect(planToolChips([header(10, text)]).chips).toBe(0)
+    }
+    expect(planToolChips([header(10, 'Due by Friday', 'NORMAL_TEXT')]).chips).toBe(0)
+  })
+
+  it('keeps option ids within what Docs accepts', () => {
+    for (const o of DAY_OPTIONS) expect(o.optionId).toMatch(/^dropdownItem\.[a-zA-Z0-9_-]{2,14}$/)
   })
 })

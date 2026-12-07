@@ -551,7 +551,7 @@ export async function handleComprehensiveBuild(
     try {
       await applyToolChips(content.id)
     } catch (err) {
-      unfinished.push({ missing: 'the dropdown menus on the Canvas tool names and icons (they stay plain red text)', error: err })
+      unfinished.push({ missing: 'the dropdown menus on the Canvas tool names, icons and Due by headings (they stay plain text)', error: err })
     }
     // Now that the content document exists, the Sheet's Extraction Info tab can link to it too.
     if (sheet.infoSheetId !== undefined) {

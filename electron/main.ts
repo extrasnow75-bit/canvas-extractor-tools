@@ -602,7 +602,7 @@ handle(
       try {
         await applyToolChips(id)
       } catch (e) {
-        unfinished.push({ missing: 'the dropdown menus on the Canvas tool names and icons (they stay plain red text)', error: e })
+        unfinished.push({ missing: 'the dropdown menus on the Canvas tool names, icons and Due by headings (they stay plain text)', error: e })
       }
     }
 

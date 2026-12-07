@@ -22,6 +22,7 @@
 const GREY_A = { red: 0.9098, green: 0.9176, blue: 0.9294 }
 const GREY_B = { red: 0.902, green: 0.902, blue: 0.902 }
 const RED = { red: 1 }
+const DEEP_BLUE = { red: 0, green: 0.2, blue: 0.627451 }
 
 export interface ToolOption {
   name: string
@@ -96,6 +97,24 @@ const HEADER_CHIP_STYLE = {
   },
   fields: 'italic,bold,fontSize,foregroundColor',
 }
+/**
+ * The Blueprint's "Select Day" list, the chip after "Due by" in each due header. The extraction
+ * picks the day the Canvas header names; "Select Day" is the template's unset choice.
+ */
+export const DAY_OPTIONS = ['Select Day', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((name) => ({
+  name,
+  optionId: `dropdownItem.dy-${name.toLowerCase().replace(/[^a-z]/g, '').slice(0, 10)}`,
+}))
+export const DAY_DEFINITION_ID = 'kix.dueday'
+export const DAY_DEFINITION_TITLE = 'Select Day'
+/** The template's day chip: bold 15pt, as big as the header around it. */
+const DAY_CHIP_STYLE = {
+  textStyle: { bold: true, fontSize: { magnitude: 15, unit: 'PT' } },
+  fields: 'bold,fontSize',
+}
+const WEEKDAY_RE = /\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/gi
+const DUE_BY_RE = /^[^\p{L}\p{N}]*due\s+by\s+/iu
+
 /** "[Text Header in Canvas]" at the end of a due header, with the space before it. */
 const HEADER_MARKER_RE = / ?\[((?:Unpublished )?Text Header in Canvas)\]\s*$/
 
@@ -168,6 +187,27 @@ export function iconDefinitionRequest(): Record<string, unknown> {
             textStyle: {
               backgroundColor: { color: { rgbColor: { red: 1, green: 1, blue: 1 } } },
               foregroundColor: { color: { rgbColor: RED } },
+            },
+          })),
+        },
+      },
+    },
+  }
+}
+
+export function dayDefinitionRequest(): Record<string, unknown> {
+  return {
+    createDropdownDefinition: {
+      dropdownDefinition: {
+        dropdownDefinitionId: DAY_DEFINITION_ID,
+        dropdownDefinitionProperties: {
+          title: DAY_DEFINITION_TITLE,
+          options: DAY_OPTIONS.map((o, i) => ({
+            optionId: o.optionId,
+            displayValue: o.name,
+            textStyle: {
+              backgroundColor: { color: { rgbColor: GREY_A } },
+              ...(i > 0 ? { foregroundColor: { color: { rgbColor: DEEP_BLUE } } } : {}),
             },
           })),
         },
@@ -252,6 +292,26 @@ function headerEdit(el: ChipElement): Edit | null {
   }
 }
 
+/**
+ * The day in a due header ("Due by Tuesday at 11:59 p.m. …"), as a chip edit. Only when the header
+ * starts "Due by" and names exactly one weekday: "Due by Wednesday and Sunday" or "Due by end of
+ * Week 2" stay as Canvas wrote them. The rest of the wording is left alone.
+ */
+function dayEdit(el: ChipElement): Edit | null {
+  if (el.paragraph?.paragraphStyle?.namedStyleType !== 'HEADING_3') return null
+  const { text, docIndex } = paragraphText(el)
+  const lead = DUE_BY_RE.exec(text)
+  if (!lead) return null
+  const days = [...text.replace(/\[[^\]]*\]\s*$/, '').matchAll(WEEKDAY_RE)]
+  if (days.length !== 1 || days[0].index !== lead[0].length) return null
+  const word = days[0][1]
+  const option = DAY_OPTIONS.find((o) => o.name.toLowerCase() === word.toLowerCase())
+  if (!option) return null
+  const start = docIndex(days[0].index)
+  if (start < 0 || docIndex(days[0].index + word.length - 1) !== start + word.length - 1) return null
+  return { start, length: word.length, definitionId: DAY_DEFINITION_ID, optionId: option.optionId, style: DAY_CHIP_STYLE }
+}
+
 /** Every "[Name Icon]" in the paragraph, with its position in the document. */
 function iconEdits(el: ChipElement): Edit[] {
   const segments: Array<{ docStart: number; textStart: number; length: number }> = []
@@ -312,6 +372,8 @@ export function planToolChips(content: ChipElement[]): { requests: Array<Record<
     edits.push(...iconEdits(el))
     const header = headerEdit(el)
     if (header) edits.push(header)
+    const day = dayEdit(el)
+    if (day) edits.push(day)
   }
   if (edits.length === 0) return { requests: [], chips: 0 }
 
@@ -319,6 +381,7 @@ export function planToolChips(content: ChipElement[]): { requests: Array<Record<
   if (edits.some((e) => e.definitionId === TOOL_DEFINITION_ID)) requests.push(definitionRequest())
   if (edits.some((e) => e.definitionId === ICON_DEFINITION_ID)) requests.push(iconDefinitionRequest())
   if (edits.some((e) => e.definitionId === HEADER_DEFINITION_ID)) requests.push(headerDefinitionRequest())
+  if (edits.some((e) => e.definitionId === DAY_DEFINITION_ID)) requests.push(dayDefinitionRequest())
   for (const { start, length, definitionId, optionId, prefix, style } of edits.sort((a, b) => b.start - a.start)) {
     const look = style ?? { textStyle: { bold: true, foregroundColor: { color: { rgbColor: RED } } }, fields: 'bold,foregroundColor' }
     requests.push(
