@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { SHOW_FILE_TOOLS } from './edition'
 import { HelpCircle, AlertCircle } from 'lucide-react'
 import { SetupPanel } from './components/SetupPanel'
 import { ToolPanel } from './components/ToolPanel'
@@ -191,7 +192,9 @@ export default function App() {
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           <span className="text-xs text-gray-600 min-w-0 flex-1 basis-56">
-            Extract Canvas courses as Google Docs, Sheets, markdown files, or a course export file (.imscc)
+            {SHOW_FILE_TOOLS
+              ? 'Extract Canvas courses as Google Docs, Sheets, markdown files, or a course export file (.imscc)'
+              : 'Extract Canvas courses as Google Docs and Sheets'}
           </span>
           <div className="flex flex-wrap items-center gap-3">
             <ZoomControl />

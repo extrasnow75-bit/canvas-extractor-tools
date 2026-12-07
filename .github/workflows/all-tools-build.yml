@@ -60,7 +60,7 @@ jobs:
         run: |
           case "${{ github.ref_name }}" in
             private) echo "PREFIX=private" >> "$GITHUB_ENV" ;;
-            experimental) echo "PREFIX=exp" >> "$GITHUB_ENV" ;;
+            experimental) echo "PREFIX=exp" >> "$GITHUB_ENV"; echo "VITE_EDITION=experimental" >> "$GITHUB_ENV" ;;
             *) echo "PREFIX=all" >> "$GITHUB_ENV" ;;
           esac
 
