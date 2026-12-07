@@ -87,7 +87,7 @@ export const HEADER_OPTIONS = [
 ] as const
 export const HEADER_DEFINITION_ID = 'kix.headerdisplay'
 export const HEADER_DEFINITION_TITLE = 'Text Header Display'
-/** The template's chip: 11pt italic. Its colour is the chosen option's: red on pink for the red choices. */
+/** The template's chip: 11pt italic. Its colour is the chosen option's: red (or black) on light grey, as in the template's list. */
 const HEADER_CHIP_STYLE = {
   textStyle: {
     italic: true,
@@ -96,7 +96,6 @@ const HEADER_CHIP_STYLE = {
   },
   fields: 'italic,bold,fontSize',
 }
-const PINK = { red: 0.988235, green: 0.909804, blue: 0.901961 }
 /**
  * The Blueprint's "Select Day" list, the chip after "Due by" in each due header. The extraction
  * picks the day the Canvas header names; "Select Day" is the template's unset choice.
@@ -106,7 +105,7 @@ export const DAY_OPTIONS = ['Select Day', 'Monday', 'Tuesday', 'Wednesday', 'Thu
   optionId: `dropdownItem.dy-${name.toLowerCase().replace(/[^a-z]/g, '').slice(0, 10)}`,
 }))
 export const DAY_DEFINITION_ID = 'kix.dueday'
-export const DAY_DEFINITION_TITLE = 'Select Day'
+export const DAY_DEFINITION_TITLE = 'Due Days'
 /** The template's day chip: bold 15pt, as big as the header around it. */
 const DAY_CHIP_STYLE = {
   textStyle: { bold: true, fontSize: { magnitude: 15, unit: 'PT' } },
@@ -206,7 +205,8 @@ export function dayDefinitionRequest(): Record<string, unknown> {
             optionId: o.optionId,
             displayValue: o.name,
             textStyle: {
-              backgroundColor: { color: { rgbColor: GREY_A } },
+              // As in the template: "Select Day" black on light grey, each day dark blue on white.
+              backgroundColor: { color: { rgbColor: i === 0 ? GREY_A : { red: 1, green: 1, blue: 1 } } },
               ...(i > 0 ? { foregroundColor: { color: { rgbColor: DEEP_BLUE } } } : {}),
             },
           })),
@@ -227,7 +227,7 @@ export function headerDefinitionRequest(): Record<string, unknown> {
             optionId: o.optionId,
             displayValue: o.name,
             textStyle: {
-              backgroundColor: { color: { rgbColor: o.red ? PINK : GREY_A } },
+              backgroundColor: { color: { rgbColor: GREY_A } },
               ...(o.red ? { foregroundColor: { color: { rgbColor: RED } } } : {}),
             },
           })),
