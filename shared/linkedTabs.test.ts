@@ -21,10 +21,10 @@ describe('linked extraction tab names', () => {
     expect(prefixFor('Course Settings')).toBe('')
   })
 
-  it('colours course settings black, assignments red, discussions blue and quizzes yellow', () => {
-    expect(KIND_COLOR['Course Settings']).toBe('000000')
-    expect(KIND_COLOR.Assignment).toBe('EA4335')
-    expect(KIND_COLOR.Discussion).toBe('4285F4')
-    expect(KIND_COLOR['Classic Quiz']).toBe('FBBC05')
+  it('colours assignments blue, discussions green and quizzes red, as the template does; course settings none', () => {
+    expect(KIND_COLOR['Course Settings']).toBeUndefined()
+    expect(KIND_COLOR.Assignment).toBe('3C78D8')
+    expect(KIND_COLOR.Discussion).toBe('93C47D')
+    expect(KIND_COLOR['Classic Quiz']).toBe('E06666')
   })
 })

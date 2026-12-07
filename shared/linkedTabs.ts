@@ -21,16 +21,16 @@ export const KIND_PREFIX: Readonly<Record<string, string>> = {
 export const PREFIX_KEY = 'A = assignment, D = discussion, CQ = classic quiz, NQ = New Quiz'
 
 /**
- * Each type's tab colour at the bottom of the Sheet, as six hex digits: course settings black,
- * assignments red, discussions blue and quizzes the yellow of the quiz tool's icon. The letters
- * carry the same information for anyone who cannot tell the colours apart.
+ * Each type's tab colour at the bottom of the Sheet, as six hex digits, matching the template tabs
+ * in the eCampus "Template Settings Tables" Sheet: assignments blue, discussions green and quizzes
+ * red. Course Settings has no colour there, so it gets none here. The letters carry the same
+ * information for anyone who cannot tell the colours apart.
  */
 export const KIND_COLOR: Readonly<Record<string, string>> = {
-  'Course Settings': '000000',
-  Assignment: 'EA4335',
-  Discussion: '4285F4',
-  'Classic Quiz': 'FBBC05',
-  'New Quiz': 'FBBC05',
+  Assignment: '3C78D8',
+  Discussion: '93C47D',
+  'Classic Quiz': 'E06666',
+  'New Quiz': 'E06666',
 }
 
 /** "A - " for an assignment, "" for Course Settings. */

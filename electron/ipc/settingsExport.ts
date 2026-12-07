@@ -16,6 +16,7 @@ import {
   isCancellation,
 } from './canvasUtils'
 import { makeProgressReporter } from './canvasExport'
+import { KIND_COLOR } from '../../shared/linkedTabs'
 import { consumeSavePath } from './savePaths'
 import { cellValue, CellStyle, FONT, PALETTE, rowLayout, ruleRows, titleLayout } from './sheetsLayout'
 import {
@@ -288,8 +289,14 @@ export function safeTabTitle(raw: string, used: Set<string>, maxLength = MAX_TAB
   return title
 }
 
-/** Tab colour for the blank template tabs: grey, so they read as spare forms, not course items. */
-export const TEMPLATE_TAB_COLOR = '9AA0A6'
+/**
+ * Tab colour for a blank template tab: its type's colour, as in the eCampus "Template Settings
+ * Tables" Sheet (assignments blue, discussions green, quizzes red). Their names, "… Template",
+ * still set them apart from course items.
+ */
+export function templateTabColor(kind: string): string | undefined {
+  return KIND_COLOR[kind]
+}
 
 /**
  * Four blank settings tabs — Assignment, Discussion, Classic Quiz and New Quiz — added at the end
@@ -500,7 +507,9 @@ export async function buildSettingsWorkbook(data: SettingsData): Promise<Buffer>
   for (const tab of data.tabs) {
     const sheet = workbook.addWorksheet(
       tab.title,
-      tab.blankTemplate ? { properties: { tabColor: { argb: `FF${TEMPLATE_TAB_COLOR}` } } } : undefined,
+      tab.blankTemplate && templateTabColor(tab.template.kind)
+        ? { properties: { tabColor: { argb: `FF${templateTabColor(tab.template.kind)}` } } }
+        : undefined,
     )
     // Character widths, matching the workbook's own columns (A 38–46 wide, B 36–42).
     sheet.getColumn(1).width = 44

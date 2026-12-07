@@ -41,7 +41,7 @@ import { verifySignIn } from './googleAuth'
 import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './googleMessages'
 import { finishingTouchNote, type FinishingFailure } from './finishingTouches'
 import { headingName, itemKeyOf, KIND_COLOR, matchHeadings, mergeGroup, proposePlan, settingsTabLinkText, TAB_NAME_LIMIT, type Plan, type PlanTab } from './comprehensivePlan'
-import { blankTemplateTabs, safeTabTitle, TEMPLATE_TAB_COLOR } from './settingsExport'
+import { blankTemplateTabs, safeTabTitle, templateTabColor } from './settingsExport'
 import { PREFIX_KEY, prefixFor, sheetTabName } from '../../shared/linkedTabs'
 import { isPartial, ITEMS, linkedFileName, QUIZZES, RUBRICS, scopeLine, SETTINGS_TABLES } from './linkedScope'
 
@@ -510,7 +510,7 @@ export async function handleComprehensiveBuild(
       settingsName,
       linkedCells,
       info,
-      (index) => (tabs[index].blankTemplate ? TEMPLATE_TAB_COLOR : KIND_COLOR[tabs[index].template.kind]),
+      (index) => (tabs[index].blankTemplate ? templateTabColor(tabs[index].template.kind) : KIND_COLOR[tabs[index].template.kind]),
     )
     const tabUrl = (index: number) => `https://docs.google.com/spreadsheets/d/${sheet.id}/edit#gid=${sheet.sheetIds[index]}`
     progress?.(3, 4)
