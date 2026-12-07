@@ -158,7 +158,9 @@ describe('blank template tabs', () => {
     const sheet = workbook.getWorksheet('Classic Quiz Template')!
     const row = CLASSIC_QUIZ_TEMPLATE.rows.findIndex((r) => r.key === 'quiz_questions') + 2
     expect(sheet.getCell(`B${row}`).text).toBe('Template Quiz')
-    expect(sheet.properties.tabColor).toEqual({ argb: 'FF9AA0A6' })
+    expect(sheet.properties.tabColor).toEqual({ argb: 'FFE06666' })
+    expect(workbook.getWorksheet('Assignment Template')!.properties.tabColor).toEqual({ argb: 'FF3C78D8' })
+    expect(workbook.getWorksheet('Discussion Template')!.properties.tabColor).toEqual({ argb: 'FF93C47D' })
     expect(workbook.getWorksheet('A - Essay')!.properties.tabColor).toBeUndefined()
   })
 })

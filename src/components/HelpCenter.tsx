@@ -366,7 +366,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion, openSec
                 </li>
               </ul>
               <p className="text-sm text-gray-600">
-                Every settings tables Sheet, in Google or as an .xlsx file, ends with four grey tabs: blank templates for
+                Every settings tables Sheet, in Google or as an .xlsx file, ends with four blank template tabs, in the same colours as their types, for
                 an assignment, a discussion, a Classic Quiz and a New Quiz, with every setting at its starting value.
                 Copy one when you need a table for an item that is not in Canvas yet.
               </p>
