@@ -4,9 +4,12 @@
 # a public release. The newest five all-tools pre-releases are kept; the release-test builds (rc-*)
 # are left alone.
 #
-# Runs on every push to all-tools, or by hand from the Actions tab.
+# Runs on every push to all-tools, private or experimental, or by hand from the Actions tab.
+# Each branch has its own tag prefix: all-<n>, private-<n>, exp-<n>; the newest five of each are kept.
+#   private:      every tool (Linked extraction, Course export, Markdown extraction, ...)
+#   experimental: no Course export or Markdown extraction
 #
-# Each build stamps its own version, 1.2.1-all.<run number>, into the installer and the app. It
+# Each build stamps its own version, 1.2.1-<prefix>.<run number>, into the installer and the app. It
 # starts at 1.2.1 so it ranks above the public 1.2.0 release: the app's update check would
 # otherwise offer the public app, which lacks these tools, as an "update".
 #
@@ -19,7 +22,7 @@ permissions:
 
 on:
   push:
-    branches: ['all-tools']
+    branches: ['all-tools', 'private', 'experimental']
   workflow_dispatch:
 
 jobs:
@@ -52,8 +55,18 @@ jobs:
         run: npm test
         continue-on-error: true
 
+      - name: Choose this branch's tag prefix
+        shell: bash
+        run: |
+          case "${{ github.ref_name }}" in
+            private) echo "PREFIX=private" >> "$GITHUB_ENV" ;;
+            experimental) echo "PREFIX=exp" >> "$GITHUB_ENV" ;;
+            *) echo "PREFIX=all" >> "$GITHUB_ENV" ;;
+          esac
+
       - name: Stamp this build's version
-        run: npm version "1.2.1-all.${{ github.run_number }}" --no-git-tag-version
+        shell: bash
+        run: npm version "1.2.1-${PREFIX}.${{ github.run_number }}" --no-git-tag-version
 
       - name: Build installer
         run: npm run build -- --publish never
@@ -66,14 +79,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="all-${{ github.run_number }}"
+          tag="${PREFIX}-${{ github.run_number }}"
           gh release create "$tag" release/*.exe \
             --prerelease \
             --target "${{ github.sha }}" \
-            --title "All-tools test build ${{ github.run_number }} (1.2.1-all.${{ github.run_number }})" \
-            --notes "Test build of commit ${{ github.sha }} on all-tools: the 1.2.0 code plus the Linked extraction, Markdown file extraction and Full course export tools. Not a release."
-          # Keep the newest five test pre-releases; delete older ones and their tags.
-          gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("all-"))] | .[5:] | .[].tagName' \
+            --title "${{ github.ref_name }} test build ${{ github.run_number }} (1.2.1-${PREFIX}.${{ github.run_number }})" \
+            --notes "Test build of commit ${{ github.sha }} on the ${{ github.ref_name }} branch. Not a release."
+          # Keep the newest five test pre-releases of this branch; delete older ones and their tags.
+          gh release list --limit 100 --json tagName --jq "[.[] | select(.tagName | startswith(\"${PREFIX}-\"))] | .[5:] | .[].tagName" \
             | while read -r old; do gh release delete "$old" --cleanup-tag --yes; done
 
       - name: Upload installer
@@ -81,7 +94,7 @@ jobs:
         # Artifact storage in this repository is small and can be full; the pre-release above is the real delivery.
         continue-on-error: true
         with:
-          name: all-tools-installer-${{ matrix.os }}
+          name: ${{ github.ref_name }}-installer-${{ matrix.os }}
           path: release/*.exe
           if-no-files-found: error
           retention-days: 2
