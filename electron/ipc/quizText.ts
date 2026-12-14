@@ -81,7 +81,8 @@ export function num(n: number | string | undefined | null): string {
   return n === undefined || n === null || n === '' ? '?' : String(Number(n))
 }
 
-const P_OPEN = `<p style="font-family:${FONT};font-size:12pt;margin:0;">`
+/** Ordinary quiz text: 11-point Arial, as the Template Quiz is written. */
+const P_OPEN = `<p style="font-family:${FONT};font-size:11pt;margin:0;">`
 
 /** One line of quiz text as a tight paragraph (preserves internal line breaks). */
 export function line(text: string): string {
@@ -114,6 +115,11 @@ export function feedbackLine(label: string, text: string): string {
   return `${P_OPEN}<span style="font-weight:bold;color:${RED};">${escapeHtml(label)}</span> ${safe}</p>`
 }
 
+/** A line in the template's red bold markup, 11-point Arial, such as "Quiz type: Graded survey". */
+export function markupLine(text: string): string {
+  return `${P_OPEN}<span style="font-weight:bold;color:${RED};">${escapeHtml(text)}</span></p>`
+}
+
 /** A grey italic note from the app, not from Canvas. */
 export function noteLine(text: string): string {
   return `<p style="font-family:${FONT};font-size:11pt;color:#888888;font-style:italic;">${escapeHtml(text)}</p>`
@@ -121,7 +127,7 @@ export function noteLine(text: string): string {
 
 /** A red italic warning from the app, such as a quiz that could not be read. */
 export function warningLine(text: string): string {
-  return `<p style="font-family:${FONT};font-size:12pt;color:#cc0000;font-style:italic;">${escapeHtml(text)}</p>`
+  return `<p style="font-family:${FONT};font-size:11pt;color:#cc0000;font-style:italic;">${escapeHtml(text)}</p>`
 }
 
 export function spacer(): string {

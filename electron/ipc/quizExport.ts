@@ -28,6 +28,7 @@ import {
   fileUploadLines,
   indexToLetter,
   line,
+  markupLine,
   noteLine,
   num,
   numericLines,
@@ -533,7 +534,7 @@ export async function buildQuizzesHtml(
       parts.push(`<h3 style="font-family:${FONT};">${escapeHtml(moduleName)}</h3>`)
     }
     const survey = quiz.kind === 'classic' ? surveyLine(quiz.quiz?.quiz_type) : null
-    if (survey) parts.push(line(survey))
+    if (survey) parts.push(markupLine(survey))
 
     if ('failed' in got) {
       if (got.kind === 'new') {
