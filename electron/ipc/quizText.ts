@@ -115,6 +115,14 @@ export function feedbackLine(label: string, text: string): string {
   return `${P_OPEN}<span style="font-weight:bold;color:${RED};">${escapeHtml(label)}</span> ${safe}</p>`
 }
 
+/**
+ * "Classic Quiz" or "New Quiz" under a quiz's title: which kind of Canvas quiz it came from, in the
+ * template's red bold 11-point Arial. A note for the reader: Canvas Quiz Creator skips it.
+ */
+export function kindLine(kind: 'classic' | 'new'): string {
+  return markupLine(kind === 'new' ? 'New Quiz' : 'Classic Quiz')
+}
+
 /** A line in the template's red bold markup, 11-point Arial, such as "Quiz type: Graded survey". */
 export function markupLine(text: string): string {
   return `${P_OPEN}<span style="font-weight:bold;color:${RED};">${escapeHtml(text)}</span></p>`
