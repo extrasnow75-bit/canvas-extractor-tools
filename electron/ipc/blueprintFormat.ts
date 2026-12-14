@@ -46,8 +46,9 @@ export const NO_INDENT = 'margin-left:0;text-indent:0;padding-left:0;'
 export const BODY_RUN = `font-family:${FONT};font-size:11pt;color:${BLACK};`
 
 /** Escape plain-text (titles, labels) for safe HTML embedding. Never use on Canvas HTML bodies. */
-export function escapeHtml(s: string): string {
-  return s
+export function escapeHtml(s: string | null | undefined): string {
+  // A missing title from Canvas is written as nothing, not a crash that stops the extraction.
+  return String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
