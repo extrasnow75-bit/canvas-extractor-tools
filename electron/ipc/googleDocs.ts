@@ -2,7 +2,7 @@ import { getAccessToken } from './googleAuth'
 import { googleApiMessage, googleFetch } from './googleMessages'
 import { DocsHeadingElement, planContentsLinks, planPageBreaks } from './docsContents'
 import { planToolChips, ChipElement } from './docsToolChips'
-import { planHeadingIds, planLineSpacing, HeadingIdElement } from './docsHeadingIds'
+import { planHeadingIds, planLineSpacing, planPageLayout, HeadingIdElement } from './docsHeadingIds'
 
 /**
  * Post-pass that draws the blue horizontal rules above and below every
@@ -296,6 +296,17 @@ export async function assignHeadingIds(documentId: string): Promise<number> {
   return readAndUpdate(documentId, 'making the headings linkable in the Google Doc', (content) => {
     const { requests, headings } = planHeadingIds(content)
     return { requests, count: headings }
+  })
+}
+
+/**
+ * The Blueprint's page layout: 0.3-inch margins, the line spacing (115 is 1.15) and the spacing
+ * around each Heading 4. See planPageLayout. Every extracted Google Doc gets it.
+ */
+export async function applyPageLayout(documentId: string, spacing: number): Promise<number> {
+  return readAndUpdate(documentId, 'setting the margins and line spacing in the Google Doc', (content) => {
+    const requests = planPageLayout(content, spacing)
+    return { requests, count: requests.length }
   })
 }
 

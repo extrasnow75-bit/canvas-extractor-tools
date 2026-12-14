@@ -106,3 +106,44 @@ export function planLineSpacing(content: HeadingIdElement[], spacing: number): o
     },
   ]
 }
+
+/** The Blueprint's page: 0.3-inch margins on every side, in points. */
+export const BLUEPRINT_MARGIN_PT = 21.6
+/** Heading 4 (an activity's title): space before and after, in points, as the Blueprint sets it. */
+export const HEADING_4_SPACE = { above: 35, below: 1 }
+
+/**
+ * The Blueprint's page layout for a new Google Doc: 0.3-inch margins, the given line spacing
+ * throughout, and the Blueprint's spacing around each Heading 4. Google's HTML importer keeps
+ * none of these, so they are set after the upload. Run after the heading ids, which rewrite each
+ * heading's own spacing.
+ */
+export function planPageLayout(content: HeadingIdElement[], spacing: number): object[] {
+  const pt = (magnitude: number) => ({ magnitude, unit: 'PT' })
+  const requests: object[] = [
+    {
+      updateDocumentStyle: {
+        documentStyle: {
+          marginTop: pt(BLUEPRINT_MARGIN_PT),
+          marginBottom: pt(BLUEPRINT_MARGIN_PT),
+          marginLeft: pt(BLUEPRINT_MARGIN_PT),
+          marginRight: pt(BLUEPRINT_MARGIN_PT),
+        },
+        fields: 'marginTop,marginBottom,marginLeft,marginRight',
+      },
+    },
+    ...planLineSpacing(content, spacing),
+  ]
+  for (const el of content) {
+    if (el.paragraph?.paragraphStyle?.namedStyleType !== 'HEADING_4') continue
+    if (el.startIndex === undefined || el.endIndex === undefined) continue
+    requests.push({
+      updateParagraphStyle: {
+        range: { startIndex: el.startIndex, endIndex: el.endIndex },
+        paragraphStyle: { spaceAbove: pt(HEADING_4_SPACE.above), spaceBelow: pt(HEADING_4_SPACE.below) },
+        fields: 'spaceAbove,spaceBelow',
+      },
+    })
+  }
+  return requests
+}

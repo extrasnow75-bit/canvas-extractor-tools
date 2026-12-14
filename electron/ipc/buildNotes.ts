@@ -12,7 +12,8 @@
  *
  *   [dropdown] [summary text] Summary [summary text] Content inside the box [dropdown]
  *
- * and the Bold Blue Line, which holds no text, is a single tag and the dashed line.
+ * and the Bold Blue Line, which holds no text, is only the dashed line drawn in bold blue, with no
+ * tag: the colour alone says what it is.
  *
  * Only the seven templates in the build notes are handled here. The other templates the app
  * recognises keep their single red label (see styledHtml.ts), which this pass leaves alone: an
@@ -40,6 +41,8 @@ export interface BuildNoteRenderer {
   tag: (text: string) => string
   /** The dashed line that closes a build note, as its own paragraph. */
   rule: () => string
+  /** The Bold Blue Line: the same dashed line in bold blue, as its own paragraph. */
+  blueRule: () => string
   /** A plain paragraph holding `inner`, for a tag line that has no paragraph of its own. */
   paragraph: (inner: string) => string
 }
@@ -94,7 +97,7 @@ export function writeBuildNotes(html: string, r: BuildNoteRenderer, depth = 0): 
         if (!close) continue
         end = close.end
       }
-      rendered = r.paragraph(r.tag(text)) + r.rule()
+      rendered = r.blueRule()
     } else {
       const close = findClose(html, start, name)
       if (!close) continue

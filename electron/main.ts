@@ -29,7 +29,7 @@ import {
 import { signIn, cancelSignIn, getStatus, signOut, verifySignIn } from './ipc/googleAuth'
 import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './ipc/googleMessages'
 import { uploadHtmlAsDoc, openInBrowser } from './ipc/googleDrive'
-import { applyDueHeaderBorders, linkContentsToHeadings, applyToolChips, applyPageBreaks, assignHeadingIds, applyLineSpacing } from './ipc/googleDocs'
+import { applyDueHeaderBorders, linkContentsToHeadings, applyToolChips, applyPageBreaks, assignHeadingIds, applyPageLayout } from './ipc/googleDocs'
 import { buildCleanHtml, handleCleanExport, DEFAULT_CLEAN_OPTIONS } from './ipc/cleanExport'
 import { listItemsForTool, PickerTool } from './ipc/listItems'
 import { checkForUpdate, checkNow, RELEASES_PAGE } from './ipc/updateCheck'
@@ -586,12 +586,13 @@ handle(
     } catch (e) {
       unfinished.push({ missing: 'the links to each heading (heading links open the top of the document)', error: e })
     }
+    // Every extracted Doc: 0.3-inch margins, 1.15 line spacing and the Heading 4 spacing.
+    try {
+      await applyPageLayout(id, BLUEPRINT_LINE_SPACING)
+    } catch (e) {
+      unfinished.push({ missing: 'the 0.3-inch margins and 1.15 line spacing', error: e })
+    }
     if (args.tool === 'content') {
-      try {
-        await applyLineSpacing(id, BLUEPRINT_LINE_SPACING)
-      } catch (e) {
-        unfinished.push({ missing: 'the 1.15 line spacing', error: e })
-      }
       try {
         await applyDueHeaderBorders(id)
       } catch (e) {

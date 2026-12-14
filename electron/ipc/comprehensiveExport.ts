@@ -35,7 +35,7 @@ import { createSettingsSpreadsheet, updateInfoTab, LinkedCell } from './googleSh
 import { extractionStampText } from './cleanFormat'
 import type { ExtractionInfo } from './sheetsLayout'
 import { uploadHtmlAsDoc, openInBrowser } from './googleDrive'
-import { applyDueHeaderBorders, applyLineSpacing, applyToolChips, assignHeadingIds, readHeading2Ids } from './googleDocs'
+import { applyDueHeaderBorders, applyPageLayout, applyToolChips, assignHeadingIds, readHeading2Ids } from './googleDocs'
 import { BLUEPRINT_LINE_SPACING } from './blueprintFormat'
 import { verifySignIn } from './googleAuth'
 import { MSG_NOT_SIGNED_IN, MSG_SIGN_IN_EXPIRED } from './googleMessages'
@@ -392,6 +392,11 @@ export async function handleComprehensiveBuild(
         unfinished.push({ missing: 'the links to each heading in the quiz questions document', error: err })
       }
       try {
+        await applyPageLayout(doc.id, BLUEPRINT_LINE_SPACING)
+      } catch (err) {
+        unfinished.push({ missing: 'the 0.3-inch margins and 1.15 line spacing in the quiz questions document', error: err })
+      }
+      try {
         quizHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
         for (const [id, url] of quizHeadings.links) quizLinks.set(id, url)
       } catch (err) {
@@ -435,6 +440,11 @@ export async function handleComprehensiveBuild(
         await assignHeadingIds(doc.id)
       } catch (err) {
         unfinished.push({ missing: 'the links to each heading in the rubrics document', error: err })
+      }
+      try {
+        await applyPageLayout(doc.id, BLUEPRINT_LINE_SPACING)
+      } catch (err) {
+        unfinished.push({ missing: 'the 0.3-inch margins and 1.15 line spacing in the rubrics document', error: err })
       }
       try {
         rubricHeadings = await headingLinks(doc.id, doc.webViewLink, built.order)
@@ -539,9 +549,9 @@ export async function handleComprehensiveBuild(
       unfinished.push({ missing: 'the links to each heading in the content document', error: err })
     }
     try {
-      await applyLineSpacing(content.id, BLUEPRINT_LINE_SPACING)
+      await applyPageLayout(content.id, BLUEPRINT_LINE_SPACING)
     } catch (err) {
-      unfinished.push({ missing: 'the 1.15 line spacing', error: err })
+      unfinished.push({ missing: 'the 0.3-inch margins and 1.15 line spacing in the content document', error: err })
     }
     try {
       await applyDueHeaderBorders(content.id)

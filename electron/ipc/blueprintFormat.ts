@@ -76,12 +76,12 @@ export function safeLinkHref(url: string | null | undefined): string | null {
 /**
  * Page setup for a document whose tables are wider than a portrait page.
  *
- * Letter portrait at 1in margins leaves 6.5in of usable width; landscape at 0.5in leaves 10in,
+ * Letter portrait at 1in margins leaves 6.5in of usable width; landscape at 0.3in leaves 10.4in,
  * which is over half as much again. Google Docs writes exactly this `@page` shape in its own
  * HTML export, which is why the importer reads it back. Page setup is a property of the whole
  * document, so a document that opts in is landscape throughout.
  */
-export const LANDSCAPE_PAGE = '@page { size: 11in 8.5in; margin: 0.5in; }'
+export const LANDSCAPE_PAGE = '@page { size: 11in 8.5in; margin: 0.3in; }'
 
 /**
  * Wrap body parts in a complete HTML document (opens cleanly in Google Docs / Word).
@@ -660,15 +660,21 @@ function styledHtmlMarker(label: string, inline: boolean): string {
 
 /**
  * The Special Formatting Build Notes: each tag in the same Arial 11pt bold red as the other
- * markers, and the dashed line that closes a note in bold black, as the template draws it.
+ * markers, and the dashed line that closes a note in bold black, as the template draws it. The
+ * Bold Blue Line has no tag: it is the dashed line alone, in bold blue.
  */
 export const BUILD_NOTE_DASHES = '-'.repeat(66)
+/** The Bold Blue Line's dashes: pure blue, as the reviewers asked. */
+export const BOLD_BLUE_LINE = '#0000ff'
 const BUILD_NOTE_STYLE: BuildNoteRenderer = {
   tag: (text) =>
     `<span style="font-family:${FONT};font-size:11pt;font-weight:bold;color:${RED};">[${escapeHtml(text)}]</span>`,
   rule: () =>
     `<p style="${NO_INDENT}margin-top:0;margin-bottom:0;">` +
     `<span style="font-family:${FONT};font-size:11pt;font-weight:bold;color:${BLACK};">${BUILD_NOTE_DASHES}</span></p>`,
+  blueRule: () =>
+    `<p style="${NO_INDENT}margin-top:0;margin-bottom:0;">` +
+    `<span style="font-family:${FONT};font-size:11pt;font-weight:bold;color:${BOLD_BLUE_LINE};">${BUILD_NOTE_DASHES}</span></p>`,
   paragraph: (inner) => `<p style="${BODY_RUN}${NO_INDENT}margin-top:0;margin-bottom:0;">${inner}</p>`,
 }
 
@@ -713,6 +719,43 @@ const HEADING_RE = Array.from({ length: 6 }, (_, i) => {
   return new RegExp(`<h${level}\\b(?:[^>"']|"[^"]*"|'[^']*')*>([\\s\\S]*?)</h${level}\\s*>`, 'gi')
 })
 
+const OL_OPEN_RE = /<ol\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi
+const OL_TYPE_CSS: Record<string, string> = { a: 'lower-alpha', A: 'upper-alpha', i: 'lower-roman', I: 'upper-roman' }
+
+/**
+ * Lettered and Roman numeral lists carry no build note: the Doc shows their numbering instead.
+ * Canvas often picks it with `type="a"`; this writes the same choice as CSS, which the importer
+ * reads, so the numbering survives even where the attribute alone would not.
+ */
+export function listTypeAsCss(html: string): string {
+  if (html.length > MAX_SCANNED_BODY_BYTES) return html
+  return html.replace(OL_OPEN_RE, (m, attrs: string) => {
+    const type = /\stype\s*=\s*["']?([aAiI])["'\s]/.exec(`${attrs} `)?.[1]
+    if (!type || /list-style(?:-type)?\s*:/i.test(attrs)) return m
+    const css = `list-style-type:${OL_TYPE_CSS[type]};`
+    const style = /\sstyle\s*=\s*(["'])/i.exec(attrs)
+    if (!style) return `<ol${attrs} style="${css}">`
+    const at = style.index + style[0].length
+    return `<ol${attrs.slice(0, at)}${css}${attrs.slice(at)}>`
+  })
+}
+
+const TRAILING_BREAKS_RE = /((?:<br\s*\/?>\s*){2,})((?:<\/(?:span|strong|em|b|i|u|font)\s*>\s*)*)<\/p\s*>/gi
+
+/**
+ * Line breaks at the very end of a paragraph. Canvas shows `text<br><br></p>` with a blank line
+ * after the text, but Google's importer drops breaks at a paragraph's end, so the next heading
+ * sits flush against it. Each break past the first becomes an empty paragraph, the blank line
+ * Canvas shows.
+ */
+export function trailingBreaksAsBlankLines(html: string): string {
+  if (html.length > MAX_SCANNED_BODY_BYTES) return html
+  return html.replace(TRAILING_BREAKS_RE, (_m, breaks: string, closers: string) => {
+    const blanks = (breaks.match(/<br/gi) ?? []).length - 1
+    return `${closers}</p>` + `<p style="${BODY_RUN}${NO_INDENT}margin-top:0;margin-bottom:0;">&nbsp;</p>`.repeat(blanks)
+  })
+}
+
 export function formatCanvasBody(
   html: string | null | undefined,
   baseUrl?: string,
@@ -729,7 +772,7 @@ export function formatCanvasBody(
   })
   let out = annotateStyledHtml(
     writeBuildNotes(
-      highlightBrokenLinks(highlightCanvasLinks(normalizeCanvasImages(unlinkBareEmails(withEmbeds), baseUrl, fileNames), baseUrl)),
+      highlightBrokenLinks(highlightCanvasLinks(normalizeCanvasImages(unlinkBareEmails(trailingBreaksAsBlankLines(listTypeAsCss(withEmbeds))), baseUrl, fileNames), baseUrl)),
       BUILD_NOTE_STYLE,
     ),
     styledHtmlMarker,

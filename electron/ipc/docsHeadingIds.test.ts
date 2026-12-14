@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planHeadingIds, planLineSpacing, type HeadingIdElement } from './docsHeadingIds'
+import { planHeadingIds, planLineSpacing, planPageLayout, BLUEPRINT_MARGIN_PT, type HeadingIdElement } from './docsHeadingIds'
 
 const para = (start: number, text: string, style: Record<string, unknown>, textStyle: Record<string, unknown> = {}): HeadingIdElement => ({
   startIndex: start,
@@ -49,6 +49,29 @@ describe('planLineSpacing', () => {
   it('sets the whole body to the given spacing', () => {
     expect(planLineSpacing([{ endIndex: 1 }, para(1, 'Text\n', {})], 115)).toEqual([
       { updateParagraphStyle: { range: { startIndex: 1, endIndex: 5 }, paragraphStyle: { lineSpacing: 115 }, fields: 'lineSpacing' } },
+    ])
+  })
+})
+
+describe('planPageLayout', () => {
+  it('sets 0.3-inch margins, the line spacing, and 35pt above / 1pt below each Heading 4', () => {
+    const content = [
+      { endIndex: 1 },
+      para(1, 'Item\n', { namedStyleType: 'HEADING_4' }),
+      para(6, 'Body\n', { namedStyleType: 'NORMAL_TEXT' }),
+    ]
+    const requests = planPageLayout(content, 115)
+    const pt = (magnitude: number) => ({ magnitude, unit: 'PT' })
+    expect(BLUEPRINT_MARGIN_PT).toBeCloseTo(0.3 * 72)
+    expect(requests).toEqual([
+      {
+        updateDocumentStyle: {
+          documentStyle: { marginTop: pt(21.6), marginBottom: pt(21.6), marginLeft: pt(21.6), marginRight: pt(21.6) },
+          fields: 'marginTop,marginBottom,marginLeft,marginRight',
+        },
+      },
+      { updateParagraphStyle: { range: { startIndex: 1, endIndex: 10 }, paragraphStyle: { lineSpacing: 115 }, fields: 'lineSpacing' } },
+      { updateParagraphStyle: { range: { startIndex: 1, endIndex: 6 }, paragraphStyle: { spaceAbove: pt(35), spaceBelow: pt(1) }, fields: 'spaceAbove,spaceBelow' } },
     ])
   })
 })

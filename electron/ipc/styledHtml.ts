@@ -100,7 +100,6 @@ const CLASS_RE = ATTR_RE('class')
 const STYLE_RE = ATTR_RE('style')
 const ID_RE = ATTR_RE('id')
 const ARIA_LABEL_RE = ATTR_RE('aria-label')
-const TYPE_RE = ATTR_RE('type')
 
 function attr(tag: string, re: RegExp): string {
   const m = re.exec(tag)
@@ -262,15 +261,8 @@ export function classifyTemplate(tagName: string, tag: string, after: string): s
         ? 'Horizontal Definition List'
         : 'Definition List'
 
-    case 'ol': {
-      if ((styleOf(tag).get('list-style-type') ?? '').includes('lower-alpha')) return 'Lettered List'
-      // The templates pick the numbering with type="a", "A", "I" or "i"; plain "1" is an
-      // ordinary numbered list and gets no marker.
-      const type = attr(tag, TYPE_RE)
-      if (type === 'a' || type === 'A') return 'Lettered List'
-      if (type === 'i' || type === 'I') return 'Roman Numeral List'
-      return null
-    }
+    // Lettered and Roman numeral lists used to carry a build note too. The Doc shows their
+    // numbering, so they no longer need one (blueprintFormat.ts keeps that numbering).
 
     case 'p': {
       // Full-width blue bar with reversed text, used for "Select Next to continue".

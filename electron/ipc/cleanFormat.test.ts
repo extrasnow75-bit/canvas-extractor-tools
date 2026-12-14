@@ -44,7 +44,6 @@ describe('QA extraction recognises the current templates', () => {
     ['branded border', BRANDED, '[Branded Border]'],
     ['multi-step accordion', '<details style="border-radius: 6px;"><summary style="padding:10px">T</summary></details>', '[Styled Dropdown]'],
     ['plain accordion', DETAILS, '[dropdown]'],
-    ['lettered list', '<ol type="a"><li>x</li></ol>', '[Lettered List]'],
     ['horizontal definitions', '<dl><div><dt style="display: inline;">T</dt><dd>D</dd></div></dl>', '[Horizontal Definition List]'],
     ['styled border section', '<section style="border-radius: 16px; border: 3px solid #0033a0;"><p>x</p></section>', '[styled border]'],
   ])('%s', (_name, html, label) => {
@@ -53,6 +52,28 @@ describe('QA extraction recognises the current templates', () => {
 
   it('leaves a plain numbered list unmarked', () => {
     expect(marked('<ol type="1"><li>x</li></ol>')).not.toContain('[')
+  })
+
+  it('turns line breaks at the end of a paragraph into a blank line before the next heading', () => {
+    const html = formatCanvasBody('<p>Submit by 11:59 p.m. Mountain Time.<br /><br /></p><h2>Note About Grading</h2>')
+    expect(html).not.toMatch(/<br/i)
+    expect(html).toMatch(/Mountain Time\.<\/p><p [^>]*>&nbsp;<\/p>/)
+    expect(text(html)).toContain('Note About Grading')
+    // Inside inline tags, and three breaks give two blank lines.
+    const nested = formatCanvasBody('<p><span>End<br><br><br></span></p>')
+    expect(nested).toMatch(/End<\/span><\/p>(?:<p [^>]*>&nbsp;<\/p>){2}$/)
+    // One break at the end adds nothing; breaks inside a paragraph stay as they are.
+    expect(formatCanvasBody('<p>a<br></p>')).toBe('<p>a<br></p>')
+    expect(formatCanvasBody('<p>a<br><br>b</p>')).toBe('<p>a<br><br>b</p>')
+  })
+
+  it('gives lettered and Roman numeral lists no build note, but keeps their numbering', () => {
+    expect(marked('<ol type="a"><li>x</li></ol>')).not.toContain('[')
+    expect(marked('<ol style="list-style-type: lower-alpha;"><li>x</li></ol>')).not.toContain('[')
+    expect(marked('<ol type="I"><li>x</li></ol>')).not.toContain('[')
+    expect(formatCanvasBody('<ol type="a"><li>x</li></ol>')).toContain('<ol type="a" style="list-style-type:lower-alpha;">')
+    expect(formatCanvasBody('<ol style="margin:0" type="i"><li>x</li></ol>')).toContain('style="list-style-type:lower-roman;margin:0"')
+    expect(formatCanvasBody('<ol type="A" style="list-style-type: upper-roman"><li>x</li></ol>')).toContain('style="list-style-type: upper-roman"')
   })
 })
 
@@ -81,9 +102,15 @@ describe('Special Formatting Build Notes', () => {
   })
 
   it('marks a bold blue line, as an <hr> or an empty blue bar', () => {
-    expect(marked('<p>End</p><hr style="border-top: 6px solid #0033a0;">')).toBe(`End[bold blue line]${DASHES}`)
-    expect(marked('<div style="height: 6px; background-color: #0033a0;"></div>')).toBe(`[bold blue line]${DASHES}`)
+    expect(marked('<p>End</p><hr style="border-top: 6px solid #0033a0;">')).toBe(`End${DASHES}`)
+    expect(marked('<div style="height: 6px; background-color: #0033a0;"></div>')).toBe(DASHES)
     expect(marked('<hr>')).toBe('')
+  })
+
+  it('draws the bold blue line as bold #0000ff dashes with no tag', () => {
+    const html = formatCanvasBody('<hr style="height: 2px; border-width: 0; background-color: #0033a0;" />')
+    expect(html).not.toContain('bold blue line')
+    expect(html).toMatch(new RegExp(`font-weight:bold;color:#0000ff;">${DASHES}</span>`))
   })
 
   it('tags each of two nested templates', () => {
