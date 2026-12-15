@@ -1,3 +1,17 @@
+## What's new in v1.3.0
+
+Since v1.2.0:
+
+- **Linked extraction (beta).** One run makes the course content document, the settings tables, the quiz questions and the rubrics as Google files that link to each other: each activity links to its settings tab, quiz and rubric. It is at the top of the tool list.
+- **Two new tools that save to your computer.** **Markdown extraction** saves the course as a folder of text files. **Course export (.imscc)** saves the whole course as one file you can import into another Canvas course.
+- **Quiz extraction follows the Template Quiz.** Questions, answers and feedback are laid out as the Template Quiz shows them, in 11-point Arial, with "Classic Quiz" or "New Quiz" under each quiz title and the survey line under a survey's title. New Quizzes are now read in full, including fill-in-the-blank answers, matching pairs and numeric answers. The Help Center links to the Template Quiz.
+- **"Due by" headings work like the Blueprint.** The day is a **Select Day** dropdown, set to the day Canvas names, and each heading ends with the **Display header as:** dropdown, set to "Text Header in Canvas" or "Unpublished Text Header in Canvas". Other Canvas text headers, such as "Readings and Multimedia", are drawn the same way, with the blue lines above and below.
+- **Settings tables.** Tabs are named after their module and coloured as in the eCampus template (assignments blue, discussions green, quizzes red). An Extraction Info tab records the course and when it was extracted, and the template links ask which Google account to use.
+- **More courses in Choose from my courses.** If you administer a Canvas account, its courses are listed too, with an Admin badge.
+- **A new look.** A new banner and workflow icons, to match Canvas Rubric Creator. "Part of the IDS TOOLKIT" no longer slips under the window buttons at small text sizes, or runs into the title at large ones. When there is no room for it, it is left out.
+- **Steadier and safer.** Clearer error messages that say what to do next, a Try again button, Stop that responds straight away, and your extraction tools and chosen course stay in place if the Google sign-in drops. Downloads and links from Canvas are checked more strictly, and the app is updated to a newer, patched version of Electron.
+- **Mac.** The Apple Silicon version now opens normally after the usual first-launch step.
+
 ## What's new in v1.2.0
 
 Since v1.1.1:
