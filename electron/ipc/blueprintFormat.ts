@@ -18,6 +18,7 @@
 import { annotateStyledHtml, background, hasClass, MAX_SCANNED_BODY_BYTES, styleOf } from './styledHtml'
 import { replaceEmbeddedMedia } from './embeddedMedia'
 import { writeBuildNotes, type BuildNoteRenderer } from './buildNotes'
+import { trailingBreaksAsBlankLines } from './trailingBreaks'
 import { highlightBrokenLinks, unlinkBareEmails } from './brokenLinks'
 
 export const DEEP_BLUE = '#0033a0' // due-header text
@@ -740,21 +741,8 @@ export function listTypeAsCss(html: string): string {
   })
 }
 
-const TRAILING_BREAKS_RE = /((?:<br\s*\/?>\s*){2,})((?:<\/(?:span|strong|em|b|i|u|font)\s*>\s*)*)<\/p\s*>/gi
-
-/**
- * Line breaks at the very end of a paragraph. Canvas shows `text<br><br></p>` with a blank line
- * after the text, but Google's importer drops breaks at a paragraph's end, so the next heading
- * sits flush against it. Each break past the first becomes an empty paragraph, the blank line
- * Canvas shows.
- */
-export function trailingBreaksAsBlankLines(html: string): string {
-  if (html.length > MAX_SCANNED_BODY_BYTES) return html
-  return html.replace(TRAILING_BREAKS_RE, (_m, breaks: string, closers: string) => {
-    const blanks = (breaks.match(/<br/gi) ?? []).length - 1
-    return `${closers}</p>` + `<p style="${BODY_RUN}${NO_INDENT}margin-top:0;margin-bottom:0;">&nbsp;</p>`.repeat(blanks)
-  })
-}
+/** The blank line a paragraph's trailing breaks become, in Blueprint body text. */
+const BLUEPRINT_BLANK_LINE = `<p style="${BODY_RUN}${NO_INDENT}margin-top:0;margin-bottom:0;">&nbsp;</p>`
 
 export function formatCanvasBody(
   html: string | null | undefined,
@@ -772,7 +760,7 @@ export function formatCanvasBody(
   })
   let out = annotateStyledHtml(
     writeBuildNotes(
-      highlightBrokenLinks(highlightCanvasLinks(normalizeCanvasImages(unlinkBareEmails(trailingBreaksAsBlankLines(listTypeAsCss(withEmbeds))), baseUrl, fileNames), baseUrl)),
+      highlightBrokenLinks(highlightCanvasLinks(normalizeCanvasImages(unlinkBareEmails(trailingBreaksAsBlankLines(listTypeAsCss(withEmbeds), BLUEPRINT_BLANK_LINE)), baseUrl, fileNames), baseUrl)),
       BUILD_NOTE_STYLE,
     ),
     styledHtmlMarker,

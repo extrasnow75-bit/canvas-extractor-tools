@@ -5,6 +5,11 @@ const { stripHtml, decodeHtmlEntities } = await import('./quizText')
 const { classicBankNote, quizDoneMessage } = await import('./quizExport')
 
 describe('stripHtml', () => {
+  it('keeps the blank line Canvas shows after a paragraph that ends in two line breaks', () => {
+    const text = stripHtml('<p>Due Sunday, Mountain Time.<br /><br /></p><h2>Note About Grading</h2>')
+    expect(text).toBe('Due Sunday, Mountain Time.\n\nNote About Grading')
+  })
+
   it('decodes named and numeric entities in one pass', () => {
     expect(stripHtml('<p>It&#8217;s 5&deg; &mdash; caf&eacute; &amp; &#x2019;</p>')).toBe('It’s 5° — café & ’')
     expect(decodeHtmlEntities('&amp;lt;')).toBe('&lt;')

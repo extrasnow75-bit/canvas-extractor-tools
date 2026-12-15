@@ -27,6 +27,7 @@ import {
 import { LOOKAHEAD, MAX_SCANNED_BODY_BYTES, classifyTemplate, findClose } from './styledHtml'
 import { replaceEmbeddedMedia, embedLink, brokenEmbedName, type EmbedParts } from './embeddedMedia'
 import { highlightBrokenLinks, unlinkBareEmails } from './brokenLinks'
+import { trailingBreaksAsBlankLines } from './trailingBreaks'
 
 export const GREY = '#595959' // dates: 7:1 on white, so it stays legible for low-vision readers
 const OPEN_TAG_RE_SRC = '<([a-zA-Z][a-zA-Z0-9-]*)\\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>'
@@ -413,7 +414,9 @@ export function formatCleanBody(html: string | null | undefined, opts: CleanBody
     renderLabel: (text) => `<strong>${escapeHtml(text)}:</strong>`,
     renderEmbed: embedCard,
   })
-  let out = normalizeCanvasImages(withEmbeds, opts.baseUrl, opts.fileNames, (name, fileId) =>
+  // A blank line where Canvas shows one after a paragraph's trailing breaks.
+  const blankLine = `<p style="${NO_INDENT}${run('11pt', 'normal', BLACK)}margin-top:0;margin-bottom:0;">&nbsp;</p>`
+  let out = normalizeCanvasImages(trailingBreaksAsBlankLines(withEmbeds, blankLine), opts.baseUrl, opts.fileNames, (name, fileId) =>
     iconHtml(name, fileId, opts.iconData),
   )
   // The QA wording for missing alt text describes the course, not the picture.
