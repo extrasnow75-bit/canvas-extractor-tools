@@ -6,17 +6,11 @@ import { ToolPanel } from './components/ToolPanel'
 import { HelpCenter } from './components/HelpCenter'
 import { UpdateBanner } from './components/UpdateBanner'
 import { ZoomControl } from './components/ZoomControl'
+import { AppBanner, CanvasMark, RibbonArrow, RibbonIcon, RibbonSteps } from './components/AppBanner'
+import { ComprehensiveIcon } from './components/ComprehensiveTile'
 import { ErrorText, ErrorDetails, cleanErrorMessage } from './components/ErrorText'
 import type { GoogleCheckState, GoogleStatus } from './types'
 import { googleReady, googleSignedIn } from './components/googleView'
-
-/**
- * Read once at module scope: the platform cannot change while the app is running.
- * Optional-chained so that loading the renderer without the preload bridge attached — opening
- * the dev server straight in a browser — degrades to the Windows layout instead of throwing
- * before the app can render at all.
- */
-const isMac = window.api?.app?.platform === 'darwin'
 
 export default function App() {
   const [canvasToken, setCanvasToken] = useState<string | null>(null)
@@ -174,14 +168,7 @@ export default function App() {
             On macOS the window keeps its traffic-light buttons, which sit at the left of this
             same strip (positioned in main.ts) — so the title is pushed clear of them there.
             Windows draws its caption buttons on the right, where nothing collides. */}
-        <header
-          className={`flex items-center justify-between pr-4 bg-[#0033a0] text-white flex-shrink-0 ${
-            isMac ? 'pl-20' : 'pl-4'
-          }`}
-          style={{ height: 36, WebkitAppRegion: 'drag' } as React.CSSProperties}
-        >
-          <h1 className="text-sm font-black tracking-wide">Canvas Extractor Tools</h1>
-        </header>
+        <AppBanner title="The Canvas Extractor Tools App" tagline="Streamlined extraction workflow" />
 
         {/* Ribbon. A labelled <nav>, not a bare <div>: the zoom buttons and the Help Center
             are app-wide controls, and outside a landmark they belonged to nothing and were
@@ -191,11 +178,21 @@ export default function App() {
           className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 min-h-11 py-1.5 bg-white border-b border-gray-200 flex-shrink-0"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          <span className="text-xs text-gray-600 min-w-0 flex-1 basis-56">
-            {SHOW_FILE_TOOLS
-              ? 'Extract Canvas courses as Google Docs, Sheets, markdown files, or a course export file (.imscc)'
-              : 'Extract Canvas courses as Google Docs and Sheets'}
-          </span>
+          <RibbonSteps
+            label={
+              SHOW_FILE_TOOLS
+                ? 'Extract Canvas courses as Google Docs, Sheets, markdown files, or a course export file (.imscc)'
+                : 'Extract Canvas courses as Google Docs and Sheets'
+            }
+          >
+            <RibbonIcon>
+              <CanvasMark />
+            </RibbonIcon>
+            <RibbonArrow />
+            <RibbonIcon>
+              <ComprehensiveIcon />
+            </RibbonIcon>
+          </RibbonSteps>
           <div className="flex flex-wrap items-center gap-3">
             <ZoomControl />
             {/* border-gray-500, matching ZoomControl beside it: the border is what marks this
