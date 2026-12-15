@@ -12,20 +12,45 @@ import React from 'react'
 
 const isMac = typeof window !== 'undefined' && window.api?.app?.platform === 'darwin'
 
+/**
+ * Room kept clear for the window controls, in screen pixels at 100% text size: Windows' three
+ * caption buttons on the right, macOS's traffic lights on the left. The controls do not change
+ * size with the app's text size, but CSS pixels do, so the clearance is divided by the zoom
+ * factor. Without that, at the smallest text size "Part of the IDS TOOLKIT" slid under the
+ * minimise button and showed as "Part of the IDS TC".
+ */
+const CONTROLS_CLEARANCE = isMac ? 96 : 160
+
+/** The window's zoom factor (1.2 ** level), following the text-size buttons and shortcuts. */
+function useZoomFactor(): number {
+  const [level, setLevel] = React.useState(0)
+  React.useEffect(() => {
+    const zoom = window.api?.app
+    if (!zoom?.getZoom || !zoom.onZoomChanged) return
+    let live = true
+    zoom.getZoom().then((z) => { if (live) setLevel(z.level) }).catch(() => {})
+    const stop = zoom.onZoomChanged((next) => setLevel(next))
+    return () => { live = false; stop() }
+  }, [])
+  return 1.2 ** level
+}
+
 export function AppBanner({ title, tagline }: { title: string; tagline: string }) {
+  const clearance = `${Math.round(CONTROLS_CLEARANCE / useZoomFactor())}px`
   return (
     <header
-      className={`bg-[#0033a0] text-white py-6 px-8 sm:px-12 flex items-center justify-center shadow-lg z-50 relative flex-shrink-0 ${
-        isMac ? 'pl-24' : 'pr-40'
-      }`}
-      style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+      className="bg-[#0033a0] text-white py-6 px-8 sm:px-12 flex items-center justify-center shadow-lg z-50 relative flex-shrink-0"
+      style={{ WebkitAppRegion: 'drag', ...(isMac ? { paddingLeft: clearance } : { paddingRight: clearance }) } as unknown as React.CSSProperties}
     >
       <div className="text-center">
         <h1 className="text-xl font-black m-0">{title}</h1>
         <p className="text-xs text-blue-100 m-0">{tagline}</p>
       </div>
       {/* Hidden at narrow widths on Windows and Linux, where it would slide under the window controls. */}
-      <p className={`text-xs text-blue-200 font-medium absolute m-0 ${isMac ? 'right-8 sm:right-12' : 'right-40 hidden lg:block'}`}>
+      <p
+        className={`text-xs text-blue-200 font-medium absolute m-0 ${isMac ? 'right-8 sm:right-12' : 'hidden lg:block'}`}
+        style={isMac ? undefined : { right: clearance }}
+      >
         Part of the IDS TOOLKIT
       </p>
     </header>
