@@ -279,9 +279,25 @@ jobs:
             *-*) prerelease="--prerelease" ;;
           esac
 
-          gh release create "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Canvas Extractor Tools $GITHUB_REF_NAME" \
-            --notes-file notes.md \
-            $prerelease \
-            artifacts/*
+          # A release made by hand on GitHub's Releases page (which is how the tag gets created
+          # when it cannot be pushed) already exists by now. Fill that one in rather than fail:
+          # attach the installers, write the notes and title, and make it the latest release
+          # unless the tag is a pre-release. Tick "Set as a pre-release" when making it by hand,
+          # so it is not offered to anyone while it has no installers; this step undoes that.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber artifacts/*
+            if [ -n "$prerelease" ]; then
+              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+                --title "Canvas Extractor Tools $GITHUB_REF_NAME" --notes-file notes.md --prerelease
+            else
+              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+                --title "Canvas Extractor Tools $GITHUB_REF_NAME" --notes-file notes.md --prerelease=false --latest
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Canvas Extractor Tools $GITHUB_REF_NAME" \
+              --notes-file notes.md \
+              $prerelease \
+              artifacts/*
+          fi
