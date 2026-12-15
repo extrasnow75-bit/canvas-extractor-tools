@@ -28,31 +28,67 @@ function useZoomFactor(): number {
     const zoom = window.api?.app
     if (!zoom?.getZoom || !zoom.onZoomChanged) return
     let live = true
-    zoom.getZoom().then((z) => { if (live) setLevel(z.level) }).catch(() => {})
-    const stop = zoom.onZoomChanged((next) => setLevel(next))
+    // A change that arrives before the first reading comes back is newer than that reading.
+    let changed = false
+    zoom.getZoom().then((z) => { if (live && !changed) setLevel(z.level) }).catch(() => {})
+    const stop = zoom.onZoomChanged((next) => { changed = true; setLevel(next) })
     return () => { live = false; stop() }
   }, [])
   return 1.2 ** level
 }
 
+/**
+ * Whether "Part of the IDS TOOLKIT" fits in the banner's right-hand column. A hidden copy of the
+ * label, kept on one line, is measured against the column; both are watched, so the answer follows
+ * the window's width, the text size and the font arriving.
+ */
+function useLabelFits(): { cellRef: React.RefObject<HTMLDivElement>; probeRef: React.RefObject<HTMLSpanElement>; fits: boolean } {
+  const cellRef = React.useRef<HTMLDivElement>(null)
+  const probeRef = React.useRef<HTMLSpanElement>(null)
+  const [fits, setFits] = React.useState(true)
+  React.useLayoutEffect(() => {
+    const cell = cellRef.current
+    const probe = probeRef.current
+    if (!cell || !probe) return
+    const check = () => setFits(probe.offsetWidth <= cell.clientWidth)
+    check()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(check)
+    observer.observe(cell)
+    observer.observe(probe)
+    return () => observer.disconnect()
+  }, [])
+  return { cellRef, probeRef, fits }
+}
+
+const LABEL = 'Part of the IDS TOOLKIT'
+
+/**
+ * Three columns: an empty one on the left, the title and tagline in the middle, the label on the
+ * right. The two side columns are always the same width, so the title stays centred, and the label
+ * can never run into it. When the label does not fit its column (a narrow window or large text) it
+ * is left out on screen but still read by screen readers.
+ */
 export function AppBanner({ title, tagline }: { title: string; tagline: string }) {
   const clearance = `${Math.round(CONTROLS_CLEARANCE / useZoomFactor())}px`
+  const { cellRef, probeRef, fits } = useLabelFits()
   return (
     <header
-      className="bg-[#0033a0] text-white py-6 px-8 sm:px-12 flex items-center justify-center shadow-lg z-50 relative flex-shrink-0"
+      className="bg-[#0033a0] text-white py-6 px-8 sm:px-12 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 shadow-lg z-50 relative flex-shrink-0"
       style={{ WebkitAppRegion: 'drag', ...(isMac ? { paddingLeft: clearance } : { paddingRight: clearance }) } as unknown as React.CSSProperties}
     >
-      <div className="text-center">
+      <div aria-hidden="true" />
+      <div className="text-center min-w-0">
         <h1 className="text-xl font-black m-0">{title}</h1>
         <p className="text-xs text-blue-100 m-0">{tagline}</p>
       </div>
-      {/* Hidden at narrow widths on Windows and Linux, where it would slide under the window controls. */}
-      <p
-        className={`text-xs text-blue-200 font-medium absolute m-0 ${isMac ? 'right-8 sm:right-12' : 'hidden lg:block'}`}
-        style={isMac ? undefined : { right: clearance }}
-      >
-        Part of the IDS TOOLKIT
-      </p>
+      <div ref={cellRef} className="min-w-0 flex justify-end relative overflow-hidden">
+        <p className={`text-xs text-blue-200 font-medium m-0 whitespace-nowrap ${fits ? '' : 'sr-only'}`}>{LABEL}</p>
+        {/* Measured only: the same label at its full width, out of sight. */}
+        <span ref={probeRef} aria-hidden="true" className="text-xs font-medium whitespace-nowrap absolute invisible pointer-events-none left-0 top-0">
+          {LABEL}
+        </span>
+      </div>
     </header>
   )
 }

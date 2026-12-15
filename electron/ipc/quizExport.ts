@@ -139,7 +139,7 @@ function isSurvey(quizType: string): boolean {
 
 /**
  * The Template Quiz's survey line, written under the quiz title: "Quiz type: Survey" or
- * "Quiz type: Graded survey". It tells the person building the quiz, and the Canvas Quiz Creator,
+ * "Quiz type: Graded survey". It tells the person building the quiz, and the Canvas Quiz Builder,
  * that no answer is marked correct because none is meant to be. Null for any other quiz.
  */
 export function surveyLine(quizType: string | undefined): string | null {
