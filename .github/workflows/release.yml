@@ -264,6 +264,11 @@ jobs:
           # path, and the rename step above fixes the filename, so the two agree by
           # construction. v__VER__ reconstructs the tag, which holds for pre-release tags
           # too — v0.9.0-rc.1 yields a version of 0.9.0-rc.1.
+          # The tag goes into sed below, so it must be a plain version tag and nothing else.
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::The tag $GITHUB_REF_NAME is not a version tag like v1.3.2."
+            exit 1
+          fi
           sed -i "s/__VER__/${GITHUB_REF_NAME#v}/g; s|__REPO__|${GITHUB_REPOSITORY}|g" notes.md
           cat notes.md
 
@@ -285,13 +290,18 @@ jobs:
           # unless the tag is a pre-release. Tick "Set as a pre-release" when making it by hand,
           # so it is not offered to anyone while it has no installers; this step undoes that.
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Only this build's installers: remove anything else attached by hand.
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' \
+              | while read -r name; do
+                  [ -e "artifacts/$name" ] || gh release delete-asset "$GITHUB_REF_NAME" "$name" --repo "$GITHUB_REPOSITORY" --yes
+                done
             gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber artifacts/*
             if [ -n "$prerelease" ]; then
               gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-                --title "Canvas Extractor Tools $GITHUB_REF_NAME" --notes-file notes.md --prerelease
+                --title "Canvas Extractor Tools $GITHUB_REF_NAME" --notes-file notes.md --prerelease --draft=false
             else
               gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-                --title "Canvas Extractor Tools $GITHUB_REF_NAME" --notes-file notes.md --prerelease=false --latest
+                --title "Canvas Extractor Tools $GITHUB_REF_NAME" --notes-file notes.md --prerelease=false --draft=false --latest
             fi
           else
             gh release create "$GITHUB_REF_NAME" \

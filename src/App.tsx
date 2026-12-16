@@ -163,10 +163,8 @@ export default function App() {
     <div className="flex flex-col h-screen bg-slate-50">
       {/* Everything except the Help drawer, so the drawer can mark it inert while open. */}
       <div id="app-shell" className="flex flex-col flex-1 min-h-0">
-        {/* Draggable title bar.
-            On macOS the window keeps its traffic-light buttons, which sit at the left of this
-            same strip (positioned in main.ts) — so the title is pushed clear of them there.
-            Windows draws its caption buttons on the right, where nothing collides. */}
+        {/* Draggable title banner. The window's own buttons sit over it (left on macOS, right on
+            Windows); AppBanner keeps the title and label clear of them. */}
         <AppBanner title="The Canvas Extractor Tools App" tagline="Streamlined extraction workflow" />
 
         {/* Ribbon. A labelled <nav>, not a bare <div>: the zoom buttons and the Help Center

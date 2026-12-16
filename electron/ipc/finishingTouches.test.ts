@@ -26,4 +26,16 @@ describe('finishingTouchNote', () => {
     expect(note.match(/Details for support:/g)).toHaveLength(1)
     expect(note.endsWith('Docs 500. | Docs 503.')).toBe(true)
   })
+  it('says a file that was not made needs another run, apart from the finishing touches', () => {
+    const note = finishingTouchNote(
+      [
+        { missing: 'the quiz questions document, because Canvas did not return the quizzes', error: new Error('x'), rerunWith: 'Quiz extraction' },
+        { missing: 'the blue lines', error: new Error('y') },
+      ],
+      'files',
+    )
+    expect(note).toContain('Not made: the quiz questions document, because Canvas did not return the quizzes. What to do: run Quiz extraction on its own for this course.')
+    expect(note).toContain('Your files are saved and open. Some finishing touches could not be added: the blue lines.')
+    expect(note).not.toMatch(/finishing touches could not be added: the quiz/)
+  })
 })

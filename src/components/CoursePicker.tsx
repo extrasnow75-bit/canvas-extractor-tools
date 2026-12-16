@@ -179,11 +179,19 @@ export function CoursePicker({ token, defaultSite, onChoose }: Props) {
                 </div>
               </div>
             )}
+            {courses && truncated && (
+              <p className="m-2 p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-[13px] text-amber-950">
+                You administer more courses than this list can hold, so some are not shown. What to do: if a course is
+                missing, paste its address in the course address box below the list.
+              </p>
+            )}
             {courses && shown === 0 && (
               <p className="p-3.5 text-[13px] text-gray-700">
                 {courses.length === 0
-                  ? 'No courses were found where you are a teacher, TA, designer or account admin on this site. Check the site above, or paste a course address.'
-                  : 'No courses match. Try fewer words.'}
+                  ? 'No courses were found where you are a teacher, TA, designer or account admin on this site. What to do: check the Canvas site above, or paste a course address in the box below the list.'
+                  : truncated
+                    ? 'No loaded courses match. What to do: try fewer words, or paste the course address in the box below the list.'
+                    : 'No courses match. What to do: try fewer words.'}
               </p>
             )}
             {groups.map((g, gi) => (
@@ -191,6 +199,8 @@ export function CoursePicker({ token, defaultSite, onChoose }: Props) {
                 {/* Pale blue with navy text: 10.8 to 1 contrast, well over the 4.5 to 1 needed. */}
                 <div id={`${id}-term-${gi}`} className="sticky top-0 z-10 bg-[#dbe7fb] text-[#0a2a6b] text-[12px] font-black uppercase tracking-wider px-3 py-1.5">
                   {g.term}
+                  {/* Keeps screen readers from running the term and the count together ("Fall 20261"). */}
+                  <span className="sr-only">, </span>
                   <span className="ml-2 font-normal normal-case tracking-normal">
                     {g.term === NO_TERM_GROUP ? 'master and template courses · ' : g.ended ? 'ended · ' : ''}
                     {g.courses.length}
@@ -225,7 +235,7 @@ export function CoursePicker({ token, defaultSite, onChoose }: Props) {
       )}
       <p className="text-xs text-gray-600 mt-2.5" role="status" aria-live="polite">
         {open && courses
-          ? `Showing ${shown} course${shown === 1 ? '' : 's'} where you are a teacher, TA, designer or account admin. Student courses are not listed.${truncated ? ' You administer more courses than fit in this list. What to do: if a course is missing, paste its address in the box instead.' : ''}`
+          ? `Showing ${shown} course${shown === 1 ? '' : 's'} where you are a teacher, TA, designer or account admin. Student courses are not listed.`
           : ''}
       </p>
     </div>

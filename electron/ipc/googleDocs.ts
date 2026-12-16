@@ -2,7 +2,7 @@ import { getAccessToken } from './googleAuth'
 import { googleApiMessage, googleFetch } from './googleMessages'
 import { DocsHeadingElement, planContentsLinks, planPageBreaks } from './docsContents'
 import { planToolChips, ChipElement } from './docsToolChips'
-import { planHeadingIds, planLineSpacing, planPageLayout, HeadingIdElement } from './docsHeadingIds'
+import { planHeadingIds, planPageLayout, HeadingIdElement } from './docsHeadingIds'
 
 /**
  * Post-pass that draws the blue horizontal rules above and below every
@@ -310,10 +310,3 @@ export async function applyPageLayout(documentId: string, spacing: number): Prom
   })
 }
 
-/** Set the whole document's line spacing; 115 is the Blueprint's 1.15. */
-export async function applyLineSpacing(documentId: string, spacing: number): Promise<number> {
-  return readAndUpdate(documentId, 'setting the line spacing in the Google Doc', (content) => {
-    const requests = planLineSpacing(content, spacing)
-    return { requests, count: requests.length }
-  })
-}

@@ -292,6 +292,9 @@ function headerEdit(el: ChipElement): Edit | null {
   }
 }
 
+/** The display marker the extraction writes at the end of a module text header. */
+const CANVAS_HEADER_MARK_RE = /\[(?:Unpublished )?Text Header in Canvas\]$/
+
 /**
  * The day in a due header ("Due by Tuesday at 11:59 p.m. …"), as a chip edit. Only when the header
  * starts "Due by" and names exactly one weekday: "Due by Wednesday and Sunday" or "Due by end of
@@ -300,6 +303,9 @@ function headerEdit(el: ChipElement): Edit | null {
 function dayEdit(el: ChipElement): Edit | null {
   if (el.paragraph?.paragraphStyle?.namedStyleType !== 'HEADING_3') return null
   const { text, docIndex } = paragraphText(el)
+  // Only module text headers, which end with their display marker. A "Due by Friday" heading in a
+  // page's own text is the page's wording, not a header to edit.
+  if (!CANVAS_HEADER_MARK_RE.test(text.trimEnd())) return null
   const lead = DUE_BY_RE.exec(text)
   if (!lead) return null
   const days = [...text.replace(/\[[^\]]*\]\s*$/, '').matchAll(WEEKDAY_RE)]

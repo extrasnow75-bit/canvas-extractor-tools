@@ -507,9 +507,9 @@ export function ToolTile({
           {icon}
         </div>
         <div className="flex-1 min-w-0">
-          <h3 id={`${tool}-tile-heading`} className="font-black text-[14.5px] text-gray-900">
+          <h4 id={`${tool}-tile-heading`} className="font-black text-[14.5px] text-gray-900">
             {label}
-          </h3>
+          </h4>
           <p className="text-xs text-gray-600 mt-0.5">{description}</p>
         </div>
         <span className="text-[10px] font-black tracking-wide px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 flex-shrink-0">

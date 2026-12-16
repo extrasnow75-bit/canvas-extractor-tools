@@ -74,15 +74,17 @@ export function AppBanner({ title, tagline }: { title: string; tagline: string }
   const { cellRef, probeRef, fits } = useLabelFits()
   return (
     <header
-      className="bg-[#0033a0] text-white py-6 px-8 sm:px-12 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 shadow-lg z-50 relative flex-shrink-0"
+      className="bg-[#0033a0] text-white py-6 [@media(max-height:520px)]:py-2 px-4 sm:px-12 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 shadow-lg z-50 relative flex-shrink-0"
       style={{ WebkitAppRegion: 'drag', ...(isMac ? { paddingLeft: clearance } : { paddingRight: clearance }) } as unknown as React.CSSProperties}
     >
-      <div aria-hidden="true" />
+      {/* Below the sm width there is one column, the title, and the label is only read aloud. */}
+      <div aria-hidden="true" className="hidden sm:block" />
       <div className="text-center min-w-0">
-        <h1 className="text-xl font-black m-0">{title}</h1>
-        <p className="text-xs text-blue-100 m-0">{tagline}</p>
+        {/* In a short window (a small one, or large text) the banner shrinks, so the tools keep room. */}
+        <h1 className="text-xl [@media(max-height:520px)]:text-base font-black m-0">{title}</h1>
+        <p className="text-xs text-blue-100 m-0 [@media(max-height:520px)]:hidden">{tagline}</p>
       </div>
-      <div ref={cellRef} className="min-w-0 flex justify-end relative overflow-hidden">
+      <div ref={cellRef} className="sr-only sm:not-sr-only min-w-0 sm:flex justify-end sm:relative sm:overflow-hidden">
         <p className={`text-xs text-blue-200 font-medium m-0 whitespace-nowrap ${fits ? '' : 'sr-only'}`}>{LABEL}</p>
         {/* Measured only: the same label at its full width, out of sight. */}
         <span ref={probeRef} aria-hidden="true" className="text-xs font-medium whitespace-nowrap absolute invisible pointer-events-none left-0 top-0">
@@ -113,23 +115,13 @@ export function RibbonArrow() {
 /** The workflow row. `label` is what a screen reader hears for the whole row. */
 export function RibbonSteps({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="hidden sm:flex items-center gap-3" role="img" aria-label={label}>
-      {children}
-    </div>
-  )
-}
-
-/** A Google Doc. */
-export function GoogleDocMark() {
-  return (
-    <svg viewBox="0 0 24 32" width="22" height="29" aria-hidden="true" focusable="false">
-      <path d="M2.5 0h13L24 8.5V29.5A2.5 2.5 0 0 1 21.5 32h-19A2.5 2.5 0 0 1 0 29.5v-27A2.5 2.5 0 0 1 2.5 0z" fill="#4285F4" />
-      <path d="M15.5 0L24 8.5h-6A2.5 2.5 0 0 1 15.5 6z" fill="#A1C2FA" />
-      <rect x="5.5" y="14" width="13" height="1.8" rx=".5" fill="#fff" />
-      <rect x="5.5" y="18" width="13" height="1.8" rx=".5" fill="#fff" />
-      <rect x="5.5" y="22" width="13" height="1.8" rx=".5" fill="#fff" />
-      <rect x="5.5" y="26" width="8.5" height="1.8" rx=".5" fill="#fff" />
-    </svg>
+    <>
+      <div className="hidden sm:flex items-center gap-3" role="img" aria-label={label}>
+        {children}
+      </div>
+      {/* The icons are hidden in a narrow window; their description is still read there. */}
+      <span className="sr-only sm:hidden">{label}</span>
+    </>
   )
 }
 

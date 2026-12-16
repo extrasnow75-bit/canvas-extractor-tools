@@ -263,12 +263,12 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion, openSec
           <Section id="what-each-tool-does" title="What each tool does">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl">
               <ul className="space-y-2 text-sm text-gray-600">
+                <li><span className="font-bold text-gray-900">Linked extraction (beta):</span> the content, settings, quiz and rubric files in one run, linked to each other.</li>
                 <li><span className="font-bold text-gray-900">Course content extraction:</span> modules, pages, assignments and discussions as a Google Doc in the Template Blueprint 5.0 format, with its build notes.</li>
                 <li><span className="font-bold text-gray-900">Clean content extraction:</span> the same content as a plain, readable Google Doc, without the build notes.</li>
                 <li><span className="font-bold text-gray-900">Quiz extraction:</span> Classic and New Quiz questions, answers and feedback, laid out as the Template Quiz shows.</li>
                 <li><span className="font-bold text-gray-900">Rubric extraction:</span> every rubric, with its criteria and rating levels, as tables in a Google Doc.</li>
                 <li><span className="font-bold text-gray-900">Settings tables extraction:</span> each assignment’s, discussion’s and quiz’s settings in a Google Sheet, one tab each.</li>
-                <li><span className="font-bold text-gray-900">Linked extraction (beta):</span> the content, settings, quiz and rubric files in one run, linked to each other.</li>
               </ul>
               <p className="text-sm text-gray-600 mt-3">
                 Each tool only reads from Canvas. None of them changes your course.
@@ -372,15 +372,17 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion, openSec
 
             <div className="mt-3 p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl">
               <h4 className="text-sm font-black text-gray-900 mb-1">
-                One difference: the blue due-date lines
+                Differences: the blue lines and the dropdown menus
               </h4>
               <p className="text-sm text-gray-700">
                 A document made this way will not have the blue lines above and below each{' '}
-                <span className="font-bold">Due by</span> heading. Those are drawn in Google Docs
-                itself after an extraction is uploaded, which the app can only do when it is signed in.
-                The headings are still blue and bold, and everything else — modules, activity titles,
-                the red tool labels, the heading tags, the stylized-HTML markers — is identical
-                either way.
+                <span className="font-bold">Due by</span> heading and section heading, or the dropdown menus on
+                the Canvas tool names, icons and headings (the <span className="font-bold">Select Day</span> and{' '}
+                <span className="font-bold">Display header as:</span> menus). Those are added in Google Docs
+                itself after an extraction is uploaded, which the app can only do when it is signed in. Instead,
+                the headings are still blue and bold, and the menu choices show as red text in square brackets,
+                such as [Text Header in Canvas]. Everything else (modules, activity titles, the heading tags,
+                the stylized-HTML markers) is the same either way.
               </p>
             </div>
           </Section>
@@ -450,7 +452,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion, openSec
                 module is named for the module and its type (“Module 1 Quiz”, with A, B and so on when a module has more than
                 one), and any other item keeps its title. Each settings tab’s name starts with its type’s letters (A for assignment, D for discussion, CQ
                 for Classic Quiz, NQ for New Quiz), and the tabs are coloured by type too: assignments blue,
-                discussions green and quizzes red, as in the template. The Extraction Info tab repeats the key. The last four tabs, in grey,
+                discussions green and quizzes red, as in the template. The Extraction Info tab repeats the key. The last four tabs, coloured by type,
                 are blank templates for an assignment, a discussion, a Classic Quiz and a New Quiz.
               </p>
               <p className="text-sm text-gray-600">

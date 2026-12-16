@@ -12,7 +12,9 @@
 
 import { MAX_SCANNED_BODY_BYTES } from './styledHtml'
 
-const TRAILING_BREAKS_RE = /((?:<br\s*\/?>\s*){2,})((?:<\/(?:span|strong|em|b|i|u|font)\s*>\s*)*)<\/p\s*>/gi
+// The lookbehind starts a match only at the first break of a run. Without it, a long run of
+// breaks that is not followed by </p> is retried from every break in it, which takes seconds.
+const TRAILING_BREAKS_RE = /(?<!<br\s*\/?>\s*)((?:<br\s*\/?>\s*){2,})((?:<\/(?:span|strong|em|b|i|u|font)\s*>\s*)*)<\/p\s*>/gi
 
 export function trailingBreaksAsBlankLines(html: string, blankLine = '<p>&nbsp;</p>'): string {
   if (html.length > MAX_SCANNED_BODY_BYTES) return html

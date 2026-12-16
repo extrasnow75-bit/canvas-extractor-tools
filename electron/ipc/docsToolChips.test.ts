@@ -198,15 +198,15 @@ describe('the "Select Day" chip on due headers', () => {
   })
 
   it('swaps the day for the chip and keeps the Canvas wording around it', () => {
-    const { requests, chips } = planToolChips([header(10, 'Due by Tuesday at 11:59 p.m. Mountain Time')])
-    expect(chips).toBe(1)
-    const def = (requests[0] as { createDropdownDefinition: { dropdownDefinition: { dropdownDefinitionId: string; dropdownDefinitionProperties: { title: string; options: Array<{ displayValue: string }> } } } }).createDropdownDefinition.dropdownDefinition
+    const { requests, chips } = planToolChips([header(10, 'Due by Tuesday at 11:59 p.m. Mountain Time [Text Header in Canvas]')])
+    expect(chips).toBe(2)
+    const def = (requests.find((r) => JSON.stringify(r).includes(DAY_DEFINITION_ID) && 'createDropdownDefinition' in r) as { createDropdownDefinition: { dropdownDefinition: { dropdownDefinitionId: string; dropdownDefinitionProperties: { title: string; options: Array<{ displayValue: string }> } } } }).createDropdownDefinition.dropdownDefinition
     expect(def.dropdownDefinitionId).toBe(DAY_DEFINITION_ID)
     expect(def.dropdownDefinitionProperties.options.map((o) => o.displayValue)).toEqual([
       'Select Day', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
     ])
     const start = 10 + 'Due by '.length
-    expect(requests.slice(1, 3)).toEqual([
+    expect(requests.filter((r) => JSON.stringify(r).includes(`"startIndex":${start}`) || JSON.stringify(r).includes(`"index":${start}`)).slice(0, 2)).toEqual([
       { deleteContentRange: { range: { startIndex: start, endIndex: start + 'Tuesday'.length } } },
       { insertDropdown: { location: { index: start }, dropdownDefinitionId: DAY_DEFINITION_ID, selectedOptionId: 'dropdownItem.dy-tuesday' } },
     ])
@@ -221,14 +221,18 @@ describe('the "Select Day" chip on due headers', () => {
   })
 
   it('reads past leading emoji and any letter case', () => {
-    expect(JSON.stringify(planToolChips([header(10, '⬇️ due by SUNDAY, 11:59 PM MT')]).requests)).toContain('dropdownItem.dy-sunday')
+    expect(JSON.stringify(planToolChips([header(10, '⬇️ due by SUNDAY, 11:59 PM MT [Text Header in Canvas]')]).requests)).toContain('dropdownItem.dy-sunday')
   })
 
   it('leaves headers without exactly one day after "Due by" as Canvas wrote them', () => {
     for (const text of ['Due by Wednesday and Sunday', 'Due by end of Week 2', 'Readings for Monday', 'Due by 11:59 p.m. Friday']) {
-      expect(planToolChips([header(10, text)]).chips).toBe(0)
+      expect(planToolChips([header(10, text + ' [Text Header in Canvas]')]).chips).toBe(1) // the display chip only
     }
-    expect(planToolChips([header(10, 'Due by Friday', 'NORMAL_TEXT')]).chips).toBe(0)
+    expect(planToolChips([header(10, 'Due by Friday [Text Header in Canvas]', 'NORMAL_TEXT')]).chips).toBe(0)
+  })
+
+  it('leaves a "Due by" heading in a page\'s own text alone', () => {
+    expect(planToolChips([header(10, 'Due by Friday')]).chips).toBe(0)
   })
 
   it('keeps option ids within what Docs accepts', () => {

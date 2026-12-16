@@ -576,14 +576,14 @@ handle(
       try {
         await applyDueHeaderBorders(id)
       } catch (e) {
-        unfinished.push({ missing: 'the blue lines above and below the “Due by” headings', error: e })
+        unfinished.push({ missing: 'the blue lines above and below the Due by and section headings', error: e })
       }
       // The Canvas tool name on each tool line, and each Blueprint icon marker, becomes the template's dropdown chip. Also
       // cosmetic: if it fails the document is still saved, with the names as plain red text.
       try {
         await applyToolChips(id)
       } catch (e) {
-        unfinished.push({ missing: 'the dropdown menus on the Canvas tool names, icons and Due by headings (they stay plain text)', error: e })
+        unfinished.push({ missing: 'the dropdown menus on the Canvas tool names, icons and headings (they show as red text in square brackets, such as [Text Header in Canvas])', error: e })
       }
     }
 

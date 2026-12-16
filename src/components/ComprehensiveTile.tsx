@@ -428,9 +428,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <h3 id="comprehensive-tile-heading" className="font-black text-[14.5px] text-gray-900">
+            <h4 id="comprehensive-tile-heading" className="font-black text-[14.5px] text-gray-900">
               Linked extraction
-            </h3>
+            </h4>
             <span className="text-[10px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#0033a0] text-white">BETA</span>
           </div>
           <p className="text-xs text-gray-600 mt-0.5">
@@ -519,9 +519,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
         </>
       ) : phase === 'review' ? (
         <div ref={reviewRef} tabIndex={-1} className="mt-3.5 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]" aria-labelledby="comprehensive-review-heading">
-          <h4 id="comprehensive-review-heading" className="text-[15px] font-black text-gray-900">
+          <h5 id="comprehensive-review-heading" className="text-[15px] font-black text-gray-900">
             Settings tabs{courseName ? ` for ${courseName}` : ''}
-          </h4>
+          </h5>
           <p className="text-[12.5px] text-gray-600 mt-0.5">
             Nothing has been made yet. Choose how to arrange the settings tabs, then press Build.
           </p>
@@ -616,9 +616,9 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
           {advancedOpen && (
           <div id="comprehensive-review-advanced">
           <div className="mt-3 flex items-baseline gap-2">
-            <h5 ref={advancedRef} tabIndex={-1} className="text-[13.5px] font-black text-gray-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]">
+            <h6 ref={advancedRef} tabIndex={-1} className="text-[13.5px] font-black text-gray-900 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0033a0]">
               Proposed tabs
-            </h5>
+            </h6>
             <span className="ml-auto text-xs text-gray-600">
               <button
                 onClick={() => setOpenTabs(new Set(tabs.map((t) => t.id)))}
@@ -750,7 +750,7 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
 
           {shownNear.length > 0 && (
             <div className="mt-4">
-              <h5 className="text-[13.5px] font-black text-gray-900">Near matches</h5>
+              <h6 className="text-[13.5px] font-black text-gray-900">Near matches</h6>
               <p className="text-xs text-gray-600 mt-0.5">
                 These items differ from a shared tab by one or two settings, so they were kept separate. If you add one, the
                 rows that differ list each item’s value.

@@ -378,7 +378,7 @@ export async function handleComprehensiveBuild(
         )
       } catch (err) {
         if (isCancellation(err)) throw err
-        unfinished.push({ missing: 'the quiz questions document (Canvas did not return the quizzes)', error: err })
+        unfinished.push({ missing: 'the quiz questions document, because Canvas did not return the quizzes', error: err, rerunWith: 'Quiz extraction' })
         return
       }
       throwIfCancelled(cancel)
@@ -427,7 +427,7 @@ export async function handleComprehensiveBuild(
         )
       } catch (err) {
         if (isCancellation(err)) throw err
-        unfinished.push({ missing: 'the rubrics document (Canvas did not return the rubrics)', error: err })
+        unfinished.push({ missing: 'the rubrics document, because Canvas did not return the rubrics', error: err, rerunWith: 'Rubric extraction' })
         return
       }
       throwIfCancelled(cancel)
@@ -556,12 +556,12 @@ export async function handleComprehensiveBuild(
     try {
       await applyDueHeaderBorders(content.id)
     } catch (err) {
-      unfinished.push({ missing: 'the blue lines above and below the “Due by” headings', error: err })
+      unfinished.push({ missing: 'the blue lines above and below the Due by and section headings', error: err })
     }
     try {
       await applyToolChips(content.id)
     } catch (err) {
-      unfinished.push({ missing: 'the dropdown menus on the Canvas tool names, icons and Due by headings (they stay plain text)', error: err })
+      unfinished.push({ missing: 'the dropdown menus on the Canvas tool names, icons and headings (they show as red text in square brackets, such as [Text Header in Canvas])', error: err })
     }
     // Now that the content document exists, the Sheet's Extraction Info tab can link to it too.
     if (sheet.infoSheetId !== undefined) {
@@ -594,7 +594,7 @@ export async function handleComprehensiveBuild(
         shared +
         linkSummary(quizHeadings, rubricHeadings) +
         (stored.data.containsAccessCode ? ACCESS_CODE_WARNING : '') +
-        finishingTouchNote(unfinished),
+        finishingTouchNote(unfinished, 'files'),
       links: { content: content.webViewLink, settings: sheet.webViewLink, quizzes: quizzesLink, rubrics: rubricsLink },
       tabCount: courseTabCount,
     }

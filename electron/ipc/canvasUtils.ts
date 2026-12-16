@@ -414,7 +414,20 @@ export async function canvasGet<T>(
   /** Stop quietly after this many pages. All pages when omitted. */
   maxPages = Infinity,
 ): Promise<T[]> {
-  return remembered(ref, `list ${perPage} ${maxPages} ${path}`, () => fetchAllPages<T>(path, ref, perPage, '/api/v1', maxPages))
+  return remembered(ref, `list ${perPage} ${maxPages} ${path}`, async () => (await fetchPages<T>(path, ref, perPage, '/api/v1', maxPages)).items)
+}
+
+/**
+ * Like canvasGet, but stops after `maxPages` pages and says whether Canvas had more, and how many
+ * pages were read. For lists that may be far longer than anyone needs, such as an admin's courses.
+ */
+export async function canvasGetLimited<T>(
+  path: string,
+  ref: CourseRef,
+  maxPages: number,
+  perPage = 100,
+): Promise<{ items: T[]; more: boolean; pages: number }> {
+  return remembered(ref, `limited ${perPage} ${maxPages} ${path}`, () => fetchPages<T>(path, ref, perPage, '/api/v1', maxPages))
 }
 
 /**
@@ -425,10 +438,16 @@ export async function canvasGet<T>(
  * `/courses/1/quizzes/22/items`.
  */
 export async function quizApiGet<T>(path: string, ref: CourseRef, perPage = 100): Promise<T[]> {
-  return remembered(ref, `quiz ${perPage} ${path}`, () => fetchAllPages<T>(path, ref, perPage, '/api/quiz/v1'))
+  return remembered(ref, `quiz ${perPage} ${path}`, async () => (await fetchPages<T>(path, ref, perPage, '/api/quiz/v1')).items)
 }
 
-async function fetchAllPages<T>(path: string, ref: CourseRef, perPage: number, prefix = '/api/v1', maxPages = Infinity): Promise<T[]> {
+async function fetchPages<T>(
+  path: string,
+  ref: CourseRef,
+  perPage: number,
+  prefix = '/api/v1',
+  maxPages = Infinity,
+): Promise<{ items: T[]; more: boolean; pages: number }> {
   const all: T[] = []
   let url: string | null =
     `${ref.baseUrl}${prefix}${path}${path.includes('?') ? '&' : '?'}per_page=${perPage}`
@@ -447,7 +466,7 @@ async function fetchAllPages<T>(path: string, ref: CourseRef, perPage: number, p
     if (Array.isArray(data)) {
       all.push(...(data as T[]))
     } else {
-      return [data as T]
+      return { items: [data as T], more: false, pages }
     }
 
     // Follow the Link: <url>; rel="next" pagination header.
@@ -461,7 +480,7 @@ async function fetchAllPages<T>(path: string, ref: CourseRef, perPage: number, p
     url = next && isSameOrigin(next[1], ref.baseUrl) ? next[1] : null
   }
 
-  return all
+  return { items: all, more: url !== null, pages }
 }
 
 export async function canvasGetOne<T>(path: string, ref: CourseRef): Promise<T> {

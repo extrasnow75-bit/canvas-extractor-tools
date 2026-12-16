@@ -5,7 +5,7 @@
  * worth extracting, and a student cannot read most of what the tools need. Pure logic lives here
  * so it can be tested without Canvas; `listMyCourses` is the one function that talks to it.
  */
-import { canvasGet, isAllowedCanvasHost, type CourseRef } from './canvasUtils'
+import { canvasGet, canvasGetLimited, isAllowedCanvasHost, type CourseRef } from './canvasUtils'
 
 /** 'admin' is someone who administers the Canvas account the course sits in, with no enrollment in it. */
 export type CourseRole = 'teacher' | 'ta' | 'designer' | 'admin'
@@ -140,46 +140,65 @@ export function normalizeSite(input: string): string | null {
 
 const QUERY = 'include[]=term&state[]=available&state[]=unpublished'
 
-/** Pages (100 courses each) read across all the accounts a person administers. */
+/**
+ * The accounts endpoint names its states differently: "created" and "claimed" are the
+ * unpublished ones, and it does not accept "unpublished".
+ */
+const ADMIN_QUERY = 'include[]=term&state[]=created&state[]=claimed&state[]=available'
+
+/** Requests (100 courses each) allowed across all the accounts a person administers. */
 const ADMIN_COURSE_PAGES = 30
 
 /**
- * Fetches the person's courses from one Canvas site. Past courses take a second request, and
- * accounts they administer a few more. `truncated` is true when an admin's list was cut short.
+ * Fetches the courses of the accounts a person administers. Stops after ADMIN_COURSE_PAGES
+ * requests; `truncated` is true when courses were left out, either because of that limit or
+ * because one account could not be read. Courses already read are kept either way.
+ */
+async function listAdminCourses(ref: CourseRef): Promise<{ courses: RawCourse[]; truncated: boolean }> {
+  // Canvas lists accounts only for people who can manage them; for everyone else this is empty.
+  let accounts: Array<{ id: number }>
+  try {
+    accounts = await canvasGet<{ id: number }>('/accounts', ref, 100, 5)
+  } catch {
+    return { courses: [], truncated: false }
+  }
+  const courses: RawCourse[] = []
+  let truncated = false
+  let left = ADMIN_COURSE_PAGES
+  for (const account of accounts) {
+    if (left <= 0) {
+      truncated = true
+      break
+    }
+    try {
+      const got = await canvasGetLimited<RawCourse>(`/accounts/${account.id}/courses?${ADMIN_QUERY}`, ref, left)
+      courses.push(...got.items)
+      left -= Math.max(got.pages, 1)
+      if (got.more) truncated = true
+    } catch {
+      // A sub-account the person cannot list courses in; the others are still worth showing.
+      left -= 1
+      truncated = true
+    }
+  }
+  return { courses, truncated }
+}
+
+/**
+ * Fetches the person's courses from one Canvas site: current, past, and those in accounts they
+ * administer, all at once. `truncated` is true when an admin's list was cut short.
  */
 export async function listMyCourses(
   baseUrl: string,
   token: string,
 ): Promise<{ courses: CourseChoice[]; truncated: boolean }> {
   const ref: CourseRef = { baseUrl, courseId: '', token }
-  const current = await canvasGet<RawCourse>(`/courses?${QUERY}`, ref)
-  let past: RawCourse[] = []
-  try {
-    past = await canvasGet<RawCourse>(`/courses?${QUERY}&state[]=completed&enrollment_state=completed`, ref)
-  } catch {
+  const [current, past, admin] = await Promise.all([
+    canvasGet<RawCourse>(`/courses?${QUERY}`, ref),
     // The current list is still useful if the past one fails.
-  }
-
-  // Account admins have no enrollment in the courses they manage, so those never show up above.
-  // Canvas lists accounts only for people who can manage them; for everyone else this is empty.
-  // A failure here leaves the enrolled courses in place rather than failing the whole list.
-  let adminCourses: RawCourse[] = []
-  let truncated = false
-  try {
-    const accounts = await canvasGet<{ id: number }>('/accounts', ref, 100, 5)
-    for (const account of accounts) {
-      const room = ADMIN_COURSE_PAGES - Math.floor(adminCourses.length / 100)
-      if (room <= 0) {
-        truncated = true
-        break
-      }
-      const got = await canvasGet<RawCourse>(`/accounts/${account.id}/courses?${QUERY}`, ref, 100, room)
-      adminCourses.push(...got)
-      // Filling every page allowed means there may be more behind it.
-      if (got.length >= room * 100) truncated = true
-    }
-  } catch {
-    adminCourses = []
-  }
-  return { courses: chooseCourses([...current, ...past], new Date(), adminCourses), truncated }
+    canvasGet<RawCourse>(`/courses?${QUERY}&state[]=completed&enrollment_state=completed`, ref).catch(() => [] as RawCourse[]),
+    // Account admins have no enrollment in the courses they manage, so those never show up above.
+    listAdminCourses(ref),
+  ])
+  return { courses: chooseCourses([...current, ...past], new Date(), admin.courses), truncated: admin.truncated }
 }

@@ -1,3 +1,15 @@
+## What's new in v1.3.2
+
+Since v1.3.1:
+
+- **Security updates.** The parts the app is built from are updated to versions with the latest security fixes, including the part that writes the .xlsx copy of the settings tables.
+- **Linked extraction says when a file was not made.** If Canvas does not return the quizzes or rubrics, the message now says that file was not made and to run Quiz extraction or Rubric extraction on its own, instead of listing it with the finishing touches.
+- **Choose from my courses, for account admins.** The list loads faster, unpublished courses in your accounts are included, and one account that cannot be read no longer empties the whole list. When the list is cut short, a note above it says so and what to do.
+- **Select Day dropdown only on Canvas text headers.** A "Due by Friday" heading inside a page's own text is left as written.
+- **Easier to use at large text sizes.** In a small window or at a large text size, the banner gets smaller so the tools keep their room, and the title no longer breaks onto one word per line.
+- **Clearer wording.** The Help Center explains the Select Day and Display header as: dropdowns, and the messages about missing finishing touches name the section headings too. Screen readers hear the tool groups as sub-headings, and course groups as "Fall 2026, 12" instead of "Fall 202612".
+- **A long page no longer slows the app down.** A page with thousands of line breaks used to stall the app for several seconds.
+
 ## What's new in v1.3.1
 
 Since v1.3.0:
