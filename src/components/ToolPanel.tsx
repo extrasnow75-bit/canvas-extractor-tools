@@ -2,9 +2,6 @@ import { ErrorText, ErrorDetails } from './ErrorText'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Link2, CheckCircle2, Check, Loader2, RotateCcw, Archive, FolderDown } from 'lucide-react'
 import { ToolTile } from './ToolTile'
-import { MarkdownTile } from './MarkdownTile'
-import { ImsccTile } from './ImsccTile'
-import { SHOW_FILE_TOOLS } from '../edition'
 import { ComprehensiveTile } from './ComprehensiveTile'
 import { CoursePicker } from './CoursePicker'
 import { googleLine } from './googleView'
@@ -443,9 +440,7 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
 
       <h2 className="text-[12px] text-gray-700 uppercase tracking-wide font-black px-1 pt-1">Extraction and export tools</h2>
       <p className="text-xs text-gray-600 -mt-2 px-1">
-        {SHOW_FILE_TOOLS
-          ? 'Most extractions become a Google Doc or Sheet in your Drive. The Markdown extraction and the Course export are saved to your computer.'
-          : 'Each extraction becomes a Google Doc or Sheet in your Drive.'}
+        Each extraction becomes a Google Doc or Sheet in your Drive.
       </p>
 
       <GoogleStatusLine state={googleCheck} who={googleWho} onSignIn={onOpenSetup} />
@@ -494,35 +489,6 @@ export function ToolPanel({ token, googleCheck, googleWho, googleReady, onOpenSe
           />
         ))}
 
-        {SHOW_FILE_TOOLS && (
-          <>
-        {/* Saves one file to the computer. The only tool that writes to Canvas, and its card says so. */}
-        <ImsccTile
-          key={`imscc-${resetKey}`}
-          label="Course export (.imscc)"
-          description="The whole course as one file you can import into another Canvas course"
-          icon={<Archive className="w-[22px] h-[22px]" aria-hidden="true" />}
-          tileBg="#0F766E"
-          courseUrl={courseUrl.trim()}
-          courseCode={courseCode}
-          courseName={courseName}
-          token={token}
-          onStatusChange={handleStatusChange}
-        />
-
-        {/* Writes a folder of files on disk rather than a Google file, so it has its own tile. */}
-        <MarkdownTile
-          key={`markdown-${resetKey}`}
-          label="Markdown extraction"
-          description="Pages, assignments, discussions, quizzes, modules, syllabus and files → a folder of .md files"
-          icon={<FolderDown className="w-[22px] h-[22px]" aria-hidden="true" />}
-          tileBg="#6D4AB5"
-          courseUrl={courseUrl.trim()}
-          token={token}
-          onStatusChange={handleStatusChange}
-        />
-          </>
-        )}
       </div>
 
       </fieldset>

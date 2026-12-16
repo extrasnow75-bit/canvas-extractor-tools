@@ -135,19 +135,6 @@ declare global {
           selectedIds?: string[]
           jobId?: string
         }): Promise<ExportResult>
-        exportMarkdown(args: {
-          courseUrl: string
-          token: string
-          folderPath: string
-          moduleIds?: string[]
-          jobId?: string
-        }): Promise<ExportResult & { folderPath?: string }>
-        exportImscc(args: {
-          courseUrl: string
-          token: string
-          savePath: string
-          jobId?: string
-        }): Promise<ExportResult>
         comprehensivePlan(args: {
           courseUrl: string
           token: string
@@ -174,7 +161,6 @@ declare global {
           callback: (data: { jobId: string; done: number; total: number }) => void,
         ): () => void
         getCourseName(args: { courseUrl: string; token: string }): Promise<CourseNameResult>
-        listModules(args: { courseUrl: string; token: string }): Promise<ListModulesResult>
         listCourses(args: { site: string; token: string }): Promise<ListCoursesResult>
         listItems(args: { tool: Tool; courseUrl: string; token: string }): Promise<ListItemsResult>
       }
@@ -206,10 +192,6 @@ export interface CourseChoice {
 
 export type ListCoursesResult =
   | { ok: true; site: string; courses: CourseChoice[]; truncated?: boolean }
-  | { ok: false; message: string }
-
-export type ListModulesResult =
-  | { ok: true; modules: Array<{ id: string; name: string; itemCount: number }> }
   | { ok: false; message: string }
 
 /** The linked extraction's proposed settings tabs (electron/ipc/comprehensivePlan.ts). */

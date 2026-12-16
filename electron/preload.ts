@@ -64,13 +64,10 @@ contextBridge.exposeInMainWorld('api', {
     exportQuizzes: (args: unknown) => ipcRenderer.invoke('canvas:exportQuizzes', args),
     exportRubrics: (args: unknown) => ipcRenderer.invoke('canvas:exportRubrics', args),
     exportSettings: (args: unknown) => ipcRenderer.invoke('canvas:exportSettings', args),
-    exportMarkdown: (args: unknown) => ipcRenderer.invoke('canvas:exportMarkdown', args),
-    exportImscc: (args: unknown) => ipcRenderer.invoke('canvas:exportImscc', args),
     comprehensivePlan: (args: unknown) => ipcRenderer.invoke('canvas:comprehensivePlan', args),
     comprehensiveBuild: (args: unknown) => ipcRenderer.invoke('canvas:comprehensiveBuild', args),
     exportToDrive: (args: unknown) => ipcRenderer.invoke('canvas:exportToDrive', args),
     getCourseName: (args: unknown) => ipcRenderer.invoke('canvas:getCourseName', args),
-    listModules: (args: unknown) => ipcRenderer.invoke('canvas:listModules', args),
     listCourses: (args: unknown) => ipcRenderer.invoke('canvas:listCourses', args),
     listItems: (args: unknown) => ipcRenderer.invoke('canvas:listItems', args),
     cancelExport: (jobId: string): Promise<boolean> =>

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { SHOW_FILE_TOOLS } from '../edition'
 import { X, ShieldCheck, ExternalLink, RefreshCw, ChevronDown } from 'lucide-react'
 import type { ManualCheckResult } from '../types'
 
@@ -269,12 +268,6 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion, openSec
                 <li><span className="font-bold text-gray-900">Quiz extraction:</span> Classic and New Quiz questions, answers and feedback, laid out as the Template Quiz shows.</li>
                 <li><span className="font-bold text-gray-900">Rubric extraction:</span> every rubric, with its criteria and rating levels, as tables in a Google Doc.</li>
                 <li><span className="font-bold text-gray-900">Settings tables extraction:</span> each assignment’s, discussion’s and quiz’s settings in a Google Sheet, one tab each.</li>
-                {SHOW_FILE_TOOLS && (
-                  <>
-                    <li><span className="font-bold text-gray-900">Course export (.imscc):</span> the whole course as one file you can import into another Canvas course.</li>
-                    <li><span className="font-bold text-gray-900">Markdown extraction:</span> the course as a folder of text files on your computer.</li>
-                  </>
-                )}
                 <li><span className="font-bold text-gray-900">Linked extraction (beta):</span> the content, settings, quiz and rubric files in one run, linked to each other.</li>
               </ul>
               <p className="text-sm text-gray-600 mt-3">
@@ -482,30 +475,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion, openSec
             </div>
           </Section>
 
-          {SHOW_FILE_TOOLS && (
-          <Section id="folder-and-course-file" requested={isOpen && openSection === 'folder-and-course-file'} title="Markdown extraction and Course export">
-            <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-3">
-              <div>
-                <h4 className="text-sm font-black text-gray-900 mb-1">Markdown extraction</h4>
-                <p className="text-sm text-gray-600">
-                  Writes a new folder of text files on your computer: pages, assignments, discussions,
-                  Classic Quizzes, the syllabus, the modules (in <span className="font-bold">canvas.toml</span>)
-                  and the files and images the content uses. It only reads from Canvas. Open{' '}
-                  <span className="font-bold">export-report.md</span> in the folder to see what was written and
-                  what could not be carried over. You can choose which modules to export.
-                </p>
-              </div>
-              <div>
-                <h4 className="text-sm font-black text-gray-900 mb-1">Course export (.imscc)</h4>
-                <p className="text-sm text-gray-600">
-                  Asks Canvas to build its own export of the whole course and saves it as one file you can
-                  import into another Canvas course. This adds an entry to the course's export history in
-                  Canvas and changes nothing else. Neither of these two needs Google sign-in.
-                </p>
-              </div>
-            </div>
-          </Section>
-          )}
+
 
           {/* Not "training": next to the AI section above, "training documents" reads as
               model training to anyone primed for it, which is the opposite of what that

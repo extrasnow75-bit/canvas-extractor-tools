@@ -34,8 +34,6 @@ import { buildCleanHtml, handleCleanExport, DEFAULT_CLEAN_OPTIONS } from './ipc/
 import { listItemsForTool, PickerTool } from './ipc/listItems'
 import { checkForUpdate, checkNow, RELEASES_PAGE } from './ipc/updateCheck'
 import { rememberSavePath, rememberSaveFolder, isExportedFolder } from './ipc/savePaths'
-import { handleMarkdownExport } from './ipc/markdownExport'
-import { handleImsccExport } from './ipc/imsccExport'
 import { handleComprehensivePlan, handleComprehensiveBuild } from './ipc/comprehensiveExport'
 import { readSettings, updateSettings } from './ipc/settings'
 import {
@@ -342,8 +340,6 @@ handle('canvas:exportClean', guarded(handleCleanExport))
 handle('canvas:exportQuizzes', guarded(handleQuizExport))
 handle('canvas:exportRubrics', guarded(handleRubricExport))
 handle('canvas:exportSettings', guarded(handleSettingsExport))
-handle('canvas:exportMarkdown', guarded(handleMarkdownExport))
-handle('canvas:exportImscc', guarded(handleImsccExport))
 handle('canvas:comprehensivePlan', guarded(handleComprehensivePlan))
 handle('canvas:comprehensiveBuild', guarded(handleComprehensiveBuild))
 
@@ -399,22 +395,6 @@ handle('canvas:getCourseName', async (e, args: { courseUrl: string; token: strin
     return { ok: false, message: e instanceof Error ? e.message : 'Could not load course.' }
   }
 })
-
-// The modules, for choosing which ones the markdown export writes.
-handle(
-  'canvas:listModules',
-  guarded(async (_e, args: { courseUrl: string; token: string }) => {
-    const parsed = parseCourseUrl(args.courseUrl)
-    if (!parsed) return { ok: false, message: MSG_BAD_COURSE_URL }
-    const ref: CourseRef = { ...parsed, token: args.token }
-    try {
-      const modules = await canvasGet<{ id: number; name: string; items_count?: number }>(`/courses/${ref.courseId}/modules`, ref)
-      return { ok: true, modules: modules.map((m) => ({ id: String(m.id), name: m.name, itemCount: m.items_count ?? 0 })) }
-    } catch (e) {
-      return { ok: false, message: e instanceof Error ? e.message : 'Could not load the modules.' }
-    }
-  }),
-)
 
 // ─── The person's own courses (for the "Choose from my courses" list) ─────────
 

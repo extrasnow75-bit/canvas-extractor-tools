@@ -1,3 +1,9 @@
+## What's new in v1.3.1
+
+Since v1.3.0:
+
+- **Course export (.imscc) and Markdown extraction removed.** These two tools are no longer part of the app. Everything else in v1.3.0 is unchanged. If you used either one, contact Greg Snow (gregsnow@boisestate.edu).
+
 ## What's new in v1.3.0
 
 Since v1.2.0:
