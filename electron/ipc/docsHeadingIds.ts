@@ -107,6 +107,17 @@ export function planLineSpacing(content: HeadingIdElement[], spacing: number): o
   ]
 }
 
+/**
+ * The tool line under an activity title: a Canvas tool name alone, or followed by "; …" (or the
+ * older "⏺"). Same names as CanvasToolName in blueprintFormat.ts.
+ */
+const TOOL_LINE_RE =
+  /^(?:Assignment \(Not Graded\)|Assignment|Discussion|Page|Quiz \(Classic\)|Quiz \(New\)|File|External Link)\s*(?:$|[;⏺])/
+
+function plainText(el: HeadingIdElement | undefined): string {
+  return (el?.paragraph?.elements ?? []).map((e) => e.textRun?.content ?? '').join('').trim()
+}
+
 /** The Blueprint's page: 0.3-inch margins on every side, in points. */
 export const BLUEPRINT_MARGIN_PT = 21.6
 /** Heading 4 (an activity's title): space before and after, in points, as the Blueprint sets it. */
@@ -122,8 +133,8 @@ export function planPageLayout(
   content: HeadingIdElement[],
   spacing: number,
   /**
-   * The 35pt/1pt spacing for Heading 4s. Right for the Blueprint documents, where every Heading 4 is
-   * an activity title. Off for the Clean document, where Heading 4s are a page's own small headings.
+   * The 35pt/1pt spacing for activity titles: each Heading 4 followed by its tool line. Off for the
+   * Clean document, whose Heading 4s are a page's own small headings.
    */
   heading4Space = true,
 ): object[] {
@@ -142,9 +153,13 @@ export function planPageLayout(
     },
     ...planLineSpacing(content, spacing),
   ]
-  for (const el of heading4Space ? content : []) {
+  const paragraphs = content.filter((el) => el.paragraph)
+  for (const [i, el] of (heading4Space ? paragraphs : []).entries()) {
     if (el.paragraph?.paragraphStyle?.namedStyleType !== 'HEADING_4') continue
     if (el.startIndex === undefined || el.endIndex === undefined) continue
+    // Only activity titles, which the tool line always follows. A page's own <h4> can still reach
+    // the document as a Heading 4 (a page too large for the heading pass keeps its tags).
+    if (!TOOL_LINE_RE.test(plainText(paragraphs[i + 1]))) continue
     requests.push({
       updateParagraphStyle: {
         range: { startIndex: el.startIndex, endIndex: el.endIndex },

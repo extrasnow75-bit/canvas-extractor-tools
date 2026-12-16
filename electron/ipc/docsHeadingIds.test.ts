@@ -58,7 +58,7 @@ describe('planPageLayout', () => {
     const content = [
       { endIndex: 1 },
       para(1, 'Item\n', { namedStyleType: 'HEADING_4' }),
-      para(6, 'Body\n', { namedStyleType: 'NORMAL_TEXT' }),
+      para(6, 'Page\n', { namedStyleType: 'NORMAL_TEXT' }),
     ]
     const requests = planPageLayout(content, 115)
     const pt = (magnitude: number) => ({ magnitude, unit: 'PT' })
@@ -80,5 +80,20 @@ describe('planPageLayout', () => {
     const requests = planPageLayout(content, 115, false)
     expect(requests).toHaveLength(2)
     expect(JSON.stringify(requests)).not.toContain('spaceAbove')
+  })
+
+  it('spaces only Heading 4s followed by a tool line, not a large page\'s own <h4>', () => {
+    const content = [
+      { endIndex: 1 },
+      para(1, 'Week 1 Reading\n', { namedStyleType: 'HEADING_4' }),
+      para(16, 'Assignment; Link to settings tab\n', { namedStyleType: 'NORMAL_TEXT' }),
+      para(49, 'Step 1\n', { namedStyleType: 'HEADING_4' }),
+      para(56, 'Pick a topic.\n', { namedStyleType: 'NORMAL_TEXT' }),
+      para(70, 'Pages to read\n', { namedStyleType: 'HEADING_4' }),
+      para(84, 'Pages 1 to 20\n', { namedStyleType: 'NORMAL_TEXT' }),
+    ]
+    const spaced = planPageLayout(content, 115).filter((r) => JSON.stringify(r).includes('spaceAbove'))
+    expect(spaced).toHaveLength(1)
+    expect(JSON.stringify(spaced[0])).toContain('"startIndex":1,')
   })
 })

@@ -4,7 +4,7 @@ Since v1.3.2:
 
 - **Linked extraction is no longer in beta.** It sits at the top of the tool list under the heading "Linked extraction".
 - **Darker red in the documents.** The red tool names, icon labels, markers and dropdown choices are now a darker red (#c00000) that is easier to read, especially on the grey dropdown chips.
-- **Clean course document spacing.** A page's own small headings ("Step 1", "Step 2") no longer get the large space above them that is meant for activity titles. The Course content document is unchanged.
+- **Heading spacing.** A page's own small headings ("Step 1", "Step 2") no longer get the large space above them that is meant for activity titles. This was mostly in the Clean course document, and also in the Course content document for very large pages.
 - **New tagline.** The banner now reads "Canvas courses to Google Docs and Sheets".
 
 ## What's new in v1.3.2
