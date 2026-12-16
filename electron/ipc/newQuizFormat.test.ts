@@ -84,7 +84,7 @@ describe('formatNewQuizQuestion', () => {
       1,
     )
     expect(text(lines)).toEqual(['Points: 2', '[ordering] 1) Put in order', '1. First', '2. Second', '[ordering]'])
-    expect(lines[1]).toMatch(/font-weight:bold;color:#ff0000;">\[ordering\]<\/span>/)
+    expect(lines[1]).toMatch(/font-weight:bold;color:#c00000;">\[ordering\]<\/span>/)
   })
 
   it('writes categorization in the template layout, distractors last', () => {

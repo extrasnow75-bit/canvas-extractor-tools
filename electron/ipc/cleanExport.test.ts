@@ -181,7 +181,7 @@ describe('buildCleanHtml', () => {
     const without = await buildCleanHtml(ref, null, null, null, { pageBreaks: true, toolLabels: false })
     expect(withLabels.html).toContain('>Discussion</span>')
     expect(without.html).not.toContain('>Discussion</span>')
-    expect(without.html).not.toContain('color:#ff0000')
+    expect(without.html).not.toContain('color:#c00000')
     // The titles and bodies are all still there.
     expect(text(without.html)).toContain('Introduce Yourself')
   })

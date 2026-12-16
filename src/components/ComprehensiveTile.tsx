@@ -431,7 +431,6 @@ export function ComprehensiveTile({ courseUrl, token, googleReady, onStatusChang
             <h4 id="comprehensive-tile-heading" className="font-black text-[14.5px] text-gray-900">
               Linked extraction
             </h4>
-            <span className="text-[10px] font-black tracking-wide px-2 py-0.5 rounded-full bg-[#0033a0] text-white">BETA</span>
           </div>
           <p className="text-xs text-gray-600 mt-0.5">
             Content, settings tables, quizzes, and rubrics → up to four Google files, linked to each other

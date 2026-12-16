@@ -48,8 +48,8 @@ describe('template markup lines', () => {
   it('writes quiz text in 11-point Arial, and markup in red bold', async () => {
     const { line, markupLine, kindLine } = await import('./quizText')
     expect(line('1) Pick one')).toContain('font-size:11pt')
-    expect(markupLine('Quiz type: Graded survey')).toMatch(/font-family:Arial;font-size:11pt.*font-weight:bold;color:#ff0000;">Quiz type: Graded survey</)
+    expect(markupLine('Quiz type: Graded survey')).toMatch(/font-family:Arial;font-size:11pt.*font-weight:bold;color:#c00000;">Quiz type: Graded survey</)
     expect(kindLine('new')).toContain('>New Quiz<')
-    expect(kindLine('classic')).toMatch(/font-size:11pt.*font-weight:bold;color:#ff0000;">Classic Quiz</)
+    expect(kindLine('classic')).toMatch(/font-size:11pt.*font-weight:bold;color:#c00000;">Classic Quiz</)
   })
 })

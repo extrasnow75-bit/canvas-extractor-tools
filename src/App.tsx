@@ -165,7 +165,7 @@ export default function App() {
       <div id="app-shell" className="flex flex-col flex-1 min-h-0">
         {/* Draggable title banner. The window's own buttons sit over it (left on macOS, right on
             Windows); AppBanner keeps the title and label clear of them. */}
-        <AppBanner title="The Canvas Extractor Tools App" tagline="Streamlined extraction workflow" />
+        <AppBanner title="The Canvas Extractor Tools App" tagline="Canvas courses to Google Docs and Sheets" />
 
         {/* Ribbon. A labelled <nav>, not a bare <div>: the zoom buttons and the Help Center
             are app-wide controls, and outside a landmark they belonged to nothing and were

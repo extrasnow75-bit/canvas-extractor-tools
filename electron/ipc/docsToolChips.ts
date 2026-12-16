@@ -21,7 +21,7 @@
 
 const GREY_A = { red: 0.9098, green: 0.9176, blue: 0.9294 }
 const GREY_B = { red: 0.902, green: 0.902, blue: 0.902 }
-const RED = { red: 1 }
+const RED = { red: 0.752941 } // #c00000: 6.6:1 on white, 5.2:1 on the chips' grey (#ff0000 was 3.3:1 on grey)
 const DEEP_BLUE = { red: 0, green: 0.2, blue: 0.627451 }
 
 export interface ToolOption {

@@ -301,11 +301,11 @@ export async function assignHeadingIds(documentId: string): Promise<number> {
 
 /**
  * The Blueprint's page layout: 0.3-inch margins, the line spacing (115 is 1.15) and the spacing
- * around each Heading 4. See planPageLayout. Every extracted Google Doc gets it.
+ * around each Heading 4 (not in the Clean document). See planPageLayout. Every extracted Google Doc gets it.
  */
-export async function applyPageLayout(documentId: string, spacing: number): Promise<number> {
+export async function applyPageLayout(documentId: string, spacing: number, heading4Space = true): Promise<number> {
   return readAndUpdate(documentId, 'setting the margins and line spacing in the Google Doc', (content) => {
-    const requests = planPageLayout(content, spacing)
+    const requests = planPageLayout(content, spacing, heading4Space)
     return { requests, count: requests.length }
   })
 }

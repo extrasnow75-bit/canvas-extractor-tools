@@ -22,7 +22,7 @@ import { trailingBreaksAsBlankLines } from './trailingBreaks'
 import { highlightBrokenLinks, unlinkBareEmails } from './brokenLinks'
 
 export const DEEP_BLUE = '#0033a0' // due-header text
-export const RED = '#ff0000' // Canvas tool labels + heading-level tags
+export const RED = '#c00000' // Canvas tool labels + heading-level tags
 /**
  * Highlight on links back into Canvas — files, pages, discussions, assignments, anything on
  * the course's own host. QA, Build and CAS have no access to reference courses, so such a
@@ -291,7 +291,7 @@ function textHeader(title: string, color: string, cssBorders: boolean, published
   const display =
     published === undefined
       ? ''
-      : ` <span style="font-family:${FONT};font-size:11pt;font-style:italic;font-weight:normal;color:#ff0000;">` +
+      : ` <span style="font-family:${FONT};font-size:11pt;font-style:italic;font-weight:normal;color:#c00000;">` +
         `${escapeHtml(headerDisplayMarker(published))}</span>`
   return (
     `<h3 style="${NO_INDENT}font-family:${FONT};font-size:15pt;font-weight:bold;color:${color};` +

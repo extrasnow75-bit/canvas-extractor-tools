@@ -74,4 +74,11 @@ describe('planPageLayout', () => {
       { updateParagraphStyle: { range: { startIndex: 1, endIndex: 6 }, paragraphStyle: { spaceAbove: pt(35), spaceBelow: pt(1) }, fields: 'spaceAbove,spaceBelow' } },
     ])
   })
+
+  it('leaves Heading 4 spacing alone when asked (the Clean document), keeping margins and line spacing', () => {
+    const content = [{ endIndex: 1 }, para(1, 'Step 1\n', { namedStyleType: 'HEADING_4' })]
+    const requests = planPageLayout(content, 115, false)
+    expect(requests).toHaveLength(2)
+    expect(JSON.stringify(requests)).not.toContain('spaceAbove')
+  })
 })

@@ -311,7 +311,7 @@ describe('activity block', () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(html).toContain('<h2 id="act-1-1"')
     expect(html).toContain('page-break-before:always')
-    expect(html).toContain('color:#ff0000')
+    expect(html).toContain('color:#c00000')
   })
 
   it('puts a named anchor inside each heading for the contents list to land on', () => {

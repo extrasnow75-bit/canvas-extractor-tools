@@ -54,7 +54,7 @@ describe('the quiz questions document', () => {
     // A quiz that could not be read still says which kind it was, above the warning.
     expect(out[at('h2:Broken quiz') + 1]).toBe('p:Classic Quiz')
     // Both lines are the template's red bold 11-point markup.
-    expect(built!.html).toMatch(/font-size:11pt;margin:0;"><span style="font-weight:bold;color:#ff0000;">Quiz type: Graded survey</)
+    expect(built!.html).toMatch(/font-size:11pt;margin:0;"><span style="font-weight:bold;color:#c00000;">Quiz type: Graded survey</)
     expect(built!.html).not.toMatch(/font-size:12pt/)
   })
 })

@@ -566,9 +566,10 @@ handle(
     } catch (e) {
       unfinished.push({ missing: 'the links to each heading (heading links open the top of the document)', error: e })
     }
-    // Every extracted Doc: 0.3-inch margins, 1.15 line spacing and the Heading 4 spacing.
+    // Every extracted Doc: 0.3-inch margins and 1.15 line spacing. The Heading 4 spacing is for
+    // activity titles, so not the Clean document, whose Heading 4s are a page's own headings.
     try {
-      await applyPageLayout(id, BLUEPRINT_LINE_SPACING)
+      await applyPageLayout(id, BLUEPRINT_LINE_SPACING, args.tool !== 'clean')
     } catch (e) {
       unfinished.push({ missing: 'the 0.3-inch margins and 1.15 line spacing', error: e })
     }

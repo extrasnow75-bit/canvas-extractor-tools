@@ -37,7 +37,7 @@ describe('formatQuestion', () => {
       'Incorrect answer feedback: See 1.02 Reading',
     ])
     const general = lines.find((l) => l.includes('General feedback:'))!
-    expect(general).toMatch(/<span style="font-weight:bold;color:#ff0000;">General feedback:<\/span> Birds/)
+    expect(general).toMatch(/<span style="font-weight:bold;color:#c00000;">General feedback:<\/span> Birds/)
   })
 
   it('adds no feedback lines when Canvas holds none', () => {
@@ -197,7 +197,7 @@ describe('formatQuestion', () => {
       false,
     )
     expect(text(ma)).toEqual(['Points: 2', 'Type: MA', '1) Pick', '*a) A', 'b) B'])
-    expect(ma[1]).toMatch(/font-weight:bold;color:#ff0000;">Type: MA</)
+    expect(ma[1]).toMatch(/font-weight:bold;color:#c00000;">Type: MA</)
     expect(text(formatQuestion({ id: 12, question_type: 'essay_question', question_text: 'Explain', points_possible: 5 }, 2, false))).toEqual([
       'Points: 5',
       'Type: E',

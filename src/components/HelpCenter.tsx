@@ -263,7 +263,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion, openSec
           <Section id="what-each-tool-does" title="What each tool does">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl">
               <ul className="space-y-2 text-sm text-gray-600">
-                <li><span className="font-bold text-gray-900">Linked extraction (beta):</span> the content, settings, quiz and rubric files in one run, linked to each other.</li>
+                <li><span className="font-bold text-gray-900">Linked extraction:</span> the content, settings, quiz and rubric files in one run, linked to each other.</li>
                 <li><span className="font-bold text-gray-900">Course content extraction:</span> modules, pages, assignments and discussions as a Google Doc in the Template Blueprint 5.0 format, with its build notes.</li>
                 <li><span className="font-bold text-gray-900">Clean content extraction:</span> the same content as a plain, readable Google Doc, without the build notes.</li>
                 <li><span className="font-bold text-gray-900">Quiz extraction:</span> Classic and New Quiz questions, answers and feedback, laid out as the Template Quiz shows.</li>
@@ -441,7 +441,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion, openSec
             </div>
           </Section>
 
-          <Section id="comprehensive" requested={isOpen && openSection === 'comprehensive'} title="Linked extraction (beta)">
+          <Section id="comprehensive" requested={isOpen && openSection === 'comprehensive'} title="Linked extraction">
             <div className="p-4 bg-gray-50 border border-gray-100 rounded-2xl space-y-2">
               <p className="text-sm text-gray-600">
                 Makes four Google files in one run, linked to each other: the quiz questions document, the rubrics
@@ -471,8 +471,7 @@ export function HelpCenter({ isOpen, onClose, returnFocusTo, appVersion, openSec
                 tab. Under Advanced you can rename tabs, move items between them, and decide on near matches.
               </p>
               <p className="text-sm text-gray-600">
-                Still being tested, so tell us what works and what doesn’t (see the last section). It needs Google sign-in
-                and has no save-to-computer option.
+                It needs Google sign-in and has no save-to-computer option.
               </p>
             </div>
           </Section>

@@ -118,7 +118,15 @@ export const HEADING_4_SPACE = { above: 35, below: 1 }
  * none of these, so they are set after the upload. Run after the heading ids, which rewrite each
  * heading's own spacing.
  */
-export function planPageLayout(content: HeadingIdElement[], spacing: number): object[] {
+export function planPageLayout(
+  content: HeadingIdElement[],
+  spacing: number,
+  /**
+   * The 35pt/1pt spacing for Heading 4s. Right for the Blueprint documents, where every Heading 4 is
+   * an activity title. Off for the Clean document, where Heading 4s are a page's own small headings.
+   */
+  heading4Space = true,
+): object[] {
   const pt = (magnitude: number) => ({ magnitude, unit: 'PT' })
   const requests: object[] = [
     {
@@ -134,7 +142,7 @@ export function planPageLayout(content: HeadingIdElement[], spacing: number): ob
     },
     ...planLineSpacing(content, spacing),
   ]
-  for (const el of content) {
+  for (const el of heading4Space ? content : []) {
     if (el.paragraph?.paragraphStyle?.namedStyleType !== 'HEADING_4') continue
     if (el.startIndex === undefined || el.endIndex === undefined) continue
     requests.push({

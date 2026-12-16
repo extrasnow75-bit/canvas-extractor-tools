@@ -71,7 +71,7 @@ describe('in the two documents', () => {
     const out = formatCanvasBody(body, 'https://boisestatecanvas.instructure.com')
     expect(out).toContain('>Embed video:</span>')
     expect(out).not.toContain('YouTube')
-    expect(out).toContain('color:#ff0000')
+    expect(out).toContain('color:#c00000')
     expect(out).toContain('href="https://www.youtube.com/watch?v=abc"')
     expect(out).not.toContain('<iframe')
   })
